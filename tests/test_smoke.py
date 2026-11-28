@@ -24,9 +24,25 @@ def test_unknown_stage_rejected():
         build_parser().parse_args(["build", "c.yaml", "--stage", "nope"])
 
 
-def test_stub_returns_nonzero():
-    assert main(["init", "out"]) == 2
+def test_validate_missing_config():
     assert main(["validate", "missing.yaml"]) == 1
+
+
+def test_init_writes_a_loadable_template(tmp_path):
+    from ocb.config import load_config
+
+    out = tmp_path / "proj"
+    assert main(["init", str(out)]) == 0
+    assert (out / "data").is_dir()
+    from ocb.config import ConfigError
+
+    with pytest.raises(ConfigError, match="reference.genbank: file not found"):
+        load_config(out / "config.yaml")  # a helpful message until the user adds files
+    for name in ["reference.gbk.gz", "relative1.gbk.gz", "relative2.gbk.gz", "expression.tsv.gz"]:
+        (out / "data" / name).write_bytes(b"")
+    cfg = load_config(out / "config.yaml")  # the template itself is a valid configuration
+    assert cfg.reference.key == "ref" and [c.key for c in cfg.comparisons] == ["rel1", "rel2"]
+    assert main(["init", str(out)]) == 1  # never overwrites
 
 
 def test_console_entry_point():

@@ -37,6 +37,23 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def init(directory: str) -> int:
+    """Write a commented example configuration and an empty data/ folder."""
+    from importlib.resources import files
+    from pathlib import Path
+
+    out = Path(directory)
+    cfg = out / "config.yaml"
+    if cfg.exists():
+        print(f"{cfg} already exists; not overwritten.", file=sys.stderr)
+        return 1
+    (out / "data").mkdir(parents=True, exist_ok=True)
+    cfg.write_text(files("ocb").joinpath("templates/config.yaml").read_text())
+    print(f"Wrote {cfg}. Put your GenBank and expression files in {out / 'data'},")
+    print(f"edit the paths in {cfg.name}, then run: ocb build {cfg}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
@@ -58,6 +75,8 @@ def main(argv: list[str] | None = None) -> int:
             for c in cfg.comparisons:
                 print(f"  comparison: {c.name}")
             return 0
+        if args.command == "init":
+            return init(args.dir)
         print(f"ocb {args.command}: not implemented yet.", file=sys.stderr)
         return 2
     except ConfigError as exc:

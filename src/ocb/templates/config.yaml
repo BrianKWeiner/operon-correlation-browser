@@ -1,0 +1,102 @@
+# Operon Correlation Browser configuration.
+#
+# Fill in the paths below (relative to this file), then run:
+#     ocb validate config.yaml     # checks the files and identifiers
+#     ocb build config.yaml        # writes the site; open site/index.html
+#
+# Only `reference` and at least one of `comparisons` or `expression` are required.
+# Everything else is optional and can be added later; rebuild a single step with
+#     ocb build config.yaml --stage <ingest|orthology|annotate|correlate|operons|bundle>
+
+title: Operon Correlation Browser
+output: site          # the static web site (open index.html; works offline)
+work_dir: work        # intermediate files (gene tables, orthologs, correlations)
+
+# Which genes form the gene row: "all" (default) or "protein_coding".
+gene_row: all
+
+# ---------------------------------------------------------------- genomes
+# GenBank flat files (plain or .gz; several files or records per genome are fine).
+# Download from NCBI: https://www.ncbi.nlm.nih.gov/datasets/genome/ ("GenBank flat file").
+reference:
+  key: ref                              # short id used in file names
+  name: My organism strain X            # shown in the browser
+  genbank: data/reference.gbk.gz
+  # Gene identifier: the first qualifier present wins. Your expression matrix must use
+  # the same identifiers (aliases from the other qualifiers and gene names also match).
+  id_qualifiers: [locus_tag]
+  # topology: circular                  # override if the record says "linear" in error
+  # id_rewrite: [["^PREFIX_", ""]]      # regex rewrites applied to identifiers
+
+# Related genomes, one row each, in the order shown (closest first; at most 10).
+comparisons:
+  - key: rel1
+    name: Close relative
+    genbank: data/relative1.gbk.gz
+    id_qualifiers: [locus_tag]
+  - key: rel2
+    name: More distant relative
+    genbank: data/relative2.gbk.gz
+    id_qualifiers: [locus_tag]
+
+display:
+  genes_in_view: 15     # odd number
+  color_min: -0.6       # correlation colour scale (the 2007 original used -0.6 to 1)
+  color_max: 1.0
+  auto_flip: true       # reverse comparison rows whose region is on the opposite strand
+
+# ---------------------------------------------------------------- orthologs
+# Reciprocal best hits with DIAMOND (must be on PATH), corrected and extended using
+# gene order. Or supply your own table instead: `orthology: {table: orthologs.tsv}`
+# with a column per genome key, one row per reference gene.
+orthology:
+  evalue: 1.0e-5
+  min_identity: 30      # lower (e.g. 25) for distant genomes
+  min_coverage: 50
+  sensitivity: more-sensitive
+
+# ---------------------------------------------------------------- expression
+# One or more datasets; the first is shown by default and the viewer can switch.
+# Matrix: tab-separated, first column = gene id, one column per sample, log-scale values
+# (log2 ratios, log2 intensities, log2(CPM+1) or log2(TPM+1)). Missing values allowed.
+# Or a ready-made correlation matrix: `correlation: file.tsv` (square, or long format
+# with columns gene_a, gene_b, r).
+expression:
+  - key: main
+    name: My expression compendium
+    short_name: Expression            # label on the dataset switch
+    matrix: data/expression.tsv.gz
+    # Samples table (tab-separated, first column = sample id) lets you normalise within
+    # groups. Pooling many experiments without this mostly measures batch differences:
+    # z-scoring each gene within each experiment works best in our tests.
+    # samples: data/samples.tsv
+    # center_by: series                 # a column of the samples table
+    # scale: zscore                     # or "center"
+    # min_group_size: 3
+    min_shared_samples: 10
+    # Optional: condition class per sample (columns sample, category, and optionally
+    # gse, title) to colour the click-a-diamond scatter plot and test which conditions
+    # drive a correlation.
+    # categories: data/sample_categories.tsv
+    source: "Where the data came from"
+    # redistribute: false               # leave out of `ocb build --public` sites
+
+# ---------------------------------------------------------------- optional extras
+# Published operon maps: tab-separated gene, operon[, condition]. A gene may be in
+# several units (overlapping transcription units). At most 6 sets.
+# operon_sets:
+#   - key: paper2020
+#     name: Smith 2020
+#     file: data/operons_smith2020.tsv
+#     pmid: 12345678                    # label links to PubMed
+#     source: "Smith et al. 2020, RNA-seq"
+#     # condition: exponential          # keep only units observed in this condition
+
+# Pfam domains and COG categories for every protein (needs `pip install
+# "operon-correlation-browser[annotate]"` and BLAST+ rpsblast; downloads ~0.9 GB once).
+# annotation:
+#   pfam: true
+#   cog: true
+
+# citations:
+#   - "Your paper, if you publish with this."
