@@ -117,3 +117,17 @@ def test_viewer_gene_panel_shows_ortholog_domains(page):
     page.keyboard.press("Escape")
     assert not page.evaluate("document.getElementById('gene-dlg').open")
     assert not errors
+
+
+def test_viewer_transcript_sites_off_by_default(page):
+    page, errors = page
+    page.evaluate("location.hash = '#SYN0068'")
+    page.wait_for_timeout(100)
+    assert page.locator(".sitemark").count() == 0
+    page.click("#options-btn")
+    page.get_by_label("Start sites", exact=False).first.check()  # the first site-set checkbox
+    page.wait_for_timeout(100)
+    assert page.locator(".sitemark").count() > 0
+    assert "sites=" in page.evaluate("location.hash")
+    page.click("#options-btn")
+    assert not errors

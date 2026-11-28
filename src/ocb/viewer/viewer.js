@@ -127,7 +127,7 @@
       rep: 0,
       center: 0,
       ops: new Set(D.operon_sets.map(function (s) { return s.key; })),
-      sites: new Set(D.site_sets.map(function (s) { return s.key; })),
+      sites: new Set(), // transcript sites are off by default (dense); turned on in Display options
       starts: true, ends: true, antisense: true,
       conds: new Set(siteConditions),
       flip: meta.auto_flip !== false,
@@ -938,7 +938,7 @@
         state.tracks, function (v) { state.tracks = v; });
     }
     if (D.site_sets.length) {
-      const sites = fieldset(body, "Transcript sites");
+      const sites = fieldset(body, "Promoters and terminators (off by default)");
       D.site_sets.forEach(function (s) { checkbox(sites, s.name, state.sites.has(s.key), setToggle(state.sites, s.key)); });
       checkbox(sites, "Start sites", state.starts, function (v) { state.starts = v; });
       checkbox(sites, "Mapped 3' ends", state.ends, function (v) { state.ends = v; });
