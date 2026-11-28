@@ -106,7 +106,11 @@ def test_viewer_gene_panel_shows_ortholog_domains(page):
     page, errors = page
     page.evaluate("location.hash = '#SYN0068'")
     page.wait_for_timeout(100)
-    page.locator(".gene.center").click()
+    page.locator(".gene").nth(9).click()  # a non-center gene: the view slides to center it
+    page.wait_for_timeout(400)
+    assert page.evaluate("location.hash").startswith("#SYN0070")
+    assert not page.evaluate("document.getElementById('gene-dlg').open")
+    page.locator(".gene.center").click()  # the center gene: opens its panel
     assert page.evaluate("document.getElementById('gene-dlg').open")
     rows = page.locator("#gene-body .arch .lt").count()
     assert rows == 1 + 3  # reference plus one row per comparison genome

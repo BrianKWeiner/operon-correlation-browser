@@ -79,19 +79,23 @@ expression:
 # Order: odd-numbered sets go below the gene row, even-numbered above (split layout).
 operon_sets:
   - key: remap_exp
+    pmid: 27450008
     name: REMap (exp)
     file: data/operons/remap2016.tsv
     condition: exponential
     source: "Pelly et al. 2016, REMap (RNA-seq, exponential phase; CDC1551 tags mapped to H37Rv by protein identity). Derived data, not for redistribution."
   - key: roback2007
+    pmid: 17652327
     name: Roback 2007
     file: data/operons/roback2007.tsv
     source: "Roback et al. 2007, Nucleic Acids Res 35:5085 (model: gene spacing and co-expression). CC BY-NC."
   - key: uplekar2013
+    pmid: 23222129
     name: Uplekar 2013
     file: data/operons/uplekar2013.tsv
     source: "Uplekar et al. 2013, Nucleic Acids Res 41:961 (RNA-seq with RNA polymerase/NusA ChIP-seq). CC BY-NC."
   - key: remap_stat
+    pmid: 27450008
     name: REMap (stat)
     file: data/operons/remap2016.tsv
     condition: stationary

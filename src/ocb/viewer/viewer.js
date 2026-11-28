@@ -132,7 +132,7 @@
       conds: new Set(siteConditions),
       flip: meta.auto_flip !== false,
       ramp: "original",
-      tracks: "split",
+      tracks: "below",
       dataset: D.correlations.default,
     };
   }
@@ -190,7 +190,7 @@
     if (!state.antisense) parts.push("as=0");
     if (state.flip !== d.flip) parts.push("flip=" + (state.flip ? 1 : 0));
     if (state.ramp !== "original") parts.push("ramp=" + state.ramp);
-    if (state.tracks !== "split") parts.push("tracks=" + state.tracks);
+    if (state.tracks !== "below") parts.push("tracks=" + state.tracks);
     if (corrSet.key && corrSet.key !== D.correlations.default) parts.push("ds=" + corrSet.key);
     const h = "#" + parts.join("&");
     if (location.hash !== h) {
@@ -372,8 +372,13 @@
 
   function drawTrack(svg, tl, y, nearAbove, view) {
     // nearAbove: track sits above the gene row, so sub-row 0 is the lowest (nearest the genes).
-    const lbl = el("text", { x: X0 - 6, y: y + tl.height / 2 + 3, "text-anchor": "end", class: "tracklabel" }, svg);
+    const host = tl.set.url ? el("a", { href: tl.set.url, target: "_blank", rel: "noopener", class: "tracklink" }, svg) : svg;
+    const lbl = el("text", { x: X0 - 6, y: y + tl.height / 2 + 3, "text-anchor": "end", class: "tracklabel" }, host);
     lbl.textContent = tl.set.name;
+    if (tl.set.url) {
+      const t = el("title", {}, lbl);
+      t.textContent = (tl.set.source || tl.set.name) + "\nOpen the publication (" + tl.set.url + ")";
+    }
     tl.bars.forEach(function (b) {
       const ry = nearAbove ? y + tl.height - (b.row + 1) * (SUBROW_H + SUBROW_GAP) + SUBROW_GAP : y + b.row * (SUBROW_H + SUBROW_GAP);
       const x1 = b.openLeft ? X0 : tileX(b.lo) + 2;
@@ -555,6 +560,28 @@
     return d;
   }
 
+  // ---- Centering on a clicked gene: the picture slides so the gene moves to the middle
+  let sliding = false;
+  function slideTo(idx, col) {
+    if (sliding) return;
+    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const done = function () { state.center = idx; render(true); const n = geneNodes[HALF]; if (n && keyboardUsed) n.focus(); };
+    if (reduce) { done(); return; }
+    sliding = true;
+    hideTip();
+    const svgs = [document.getElementById("main"), document.getElementById("cmp")];
+    const px = (HALF - col) * PITCH * svgs[0].getBoundingClientRect().width / WIDTH;
+    svgs.forEach(function (sv) { sv.style.transition = "transform 220ms ease-out"; sv.style.transform = "translateX(" + px + "px)"; });
+    setTimeout(function () {
+      svgs.forEach(function (sv) { sv.style.transition = "none"; sv.style.transform = ""; });
+      sliding = false;
+      done();
+    }, 230);
+  }
+  let keyboardUsed = false;
+  document.addEventListener("keydown", function () { keyboardUsed = true; }, true);
+  document.addEventListener("mousedown", function () { keyboardUsed = false; }, true);
+
   // ---- Main render ----------------------------------------------------------
   /** Redraw everything. push=true when the center gene changed (adds a Back-button entry). */
   function render(push) {
@@ -666,7 +693,7 @@
       node.setAttribute("tabindex", "0");
       node.setAttribute("role", "button");
       node.setAttribute("aria-label", g.id + (g.name ? " " + g.name : "") + ", " + (g.product || "") + ", " +
-        (g.strand === "+" ? "forward" : "reverse") + " strand" + (c === HALF ? ", center gene" : "") + ". Press Enter for protein domains and orthologs");
+        (g.strand === "+" ? "forward" : "reverse") + " strand" + (c === HALF ? ", center gene. Press Enter for protein domains and orthologs" : ". Press Enter to center on it"));
       if (c === HALF) node.setAttribute("aria-current", "true");
       geneNodes[c] = node;
       if (g.name && g.name !== g.id) {
@@ -676,9 +703,11 @@
       hover(node, function () {
         const nOrth = (cmpByRef.get(g.id) || []).length;
         return geneHtml(g, "<br><span class='dim'>" + (nOrth ? "orthologs outlined in " + nOrth + " of " + D.comparisons.length + " related genomes" : "no ortholog in the related genomes shown") +
-          "</span>" + (c === HALF ? "<br><i>center gene</i>" : "") + "<br><span class='dim'>click for protein domains and orthologs</span>");
+          "</span><br><span class='dim'>" + (c === HALF ? "<i>center gene</i>: click for protein domains and orthologs" : "click to center here (click again for protein domains)") + "</span>");
       }, function () { highlightGenes(view, [g.id], true); }, function () { highlightGenes(view, [g.id], false); });
-      node.addEventListener("click", function () { openGenePanel(g, i, node); });
+      node.addEventListener("click", function () {
+        if (c === HALF) openGenePanel(g, i, node); else slideTo(i, c);
+      });
     });
     // Circular replicons: mark where the view crosses the origin.
     if (!linear) {
@@ -898,7 +927,7 @@
       D.operon_sets.forEach(function (s) {
         checkbox(ops, s.name + (s.kind === "builtin" ? " (heuristic)" : ""), state.ops.has(s.key), setToggle(state.ops, s.key));
       });
-      select(ops, "Tracks", [["split", "split above and below"], ["below", "all below genes"], ["above", "all above genes"]],
+      select(ops, "Tracks", [["below", "all below genes"], ["split", "split above and below"], ["above", "all above genes"]],
         state.tracks, function (v) { state.tracks = v; });
     }
     if (D.site_sets.length) {
@@ -939,7 +968,9 @@
       "<li>In the triangle: arrow keys move between diamonds, " + kbd("Enter") + " opens the scatter plot, " + kbd("Home") +
       " returns to the center gene</li><li>" + kbd("Esc") + " closes a dialog or panel</li></ul>" +
       "<h3>Correlation data</h3>" + list(D.correlations.datasets.map(function (d) { return d.name + ": " + (d.source || ""); })) +
-      (D.operon_sets.length ? "<h3>Operon predictions</h3>" + list(D.operon_sets.map(function (s) { return s.name + ": " + (s.source || ""); })) : "") +
+      (D.operon_sets.length ? "<h3>Operon predictions</h3><ul>" + D.operon_sets.map(function (s) {
+        return "<li>" + esc(s.name) + ": " + esc(s.source || "") + (s.url ? " <a href='" + esc(s.url) + "' target='_blank' rel='noopener'>PubMed</a>" : "") + "</li>";
+      }).join("") + "</ul>" : "") +
       (D.site_sets.length ? "<h3>Transcript sites</h3>" + list(D.site_sets.map(function (s) { return s.name + ": " + (s.source || "") + " (coordinates on " + (s.genome_version || "?") + ")"; })) : "") +
       ((meta.citations || []).length ? "<h3>Citations</h3>" + list(meta.citations) : "") +
       "<details><summary>Build details and input files</summary><p>Built " + esc(meta.built) +
