@@ -201,6 +201,12 @@
     return v === undefined ? null : v;
   }
 
+  function selfCorr(rep, i) {
+    // 1 for any gene with expression data (some defined correlation), otherwise "no data".
+    const band = corrSet.bands[rep.id];
+    return band && band[i].some(function (v) { return v !== null; }) ? 1 : null;
+  }
+
   // ---- Tooltip --------------------------------------------------------------
   const tip = document.getElementById("tip");
   function showTip(evt, html) {
@@ -454,7 +460,7 @@
 
     const svg = document.getElementById("main");
     svg.innerHTML = "";
-    const triH = N * DIAMOND_HH;
+    const triH = (N + 1) * DIAMOND_HH; // includes the self-correlation row along the base
     const triTop = 6, base = triTop + triH;
 
     // Operon tracks: which go above and which below the gene row.
@@ -477,11 +483,11 @@
     const guides = el("g", { "pointer-events": "none" }, svg);
     geneNodes = [];
     for (let a = 0; a < N; a++) {
-      for (let b = a + 1; b < N; b++) {
+      for (let b = a; b < N; b++) {
         const ia = view.cols[a], ib = view.cols[b];
         if (ia === null || ib === null) continue;
-        const d = b - a, r = corr(rep, ia, d);
-        const cx = (centerX(a) + centerX(b)) / 2, cy = base - d * DIAMOND_HH;
+        const d = b - a, r = d === 0 ? selfCorr(rep, ia) : corr(rep, ia, d);
+        const cx = (centerX(a) + centerX(b)) / 2, cy = base - (d + 1) * DIAMOND_HH;
         const hw = PITCH / 2;
         const p = el("path", {
           d: "M" + cx + "," + (cy - DIAMOND_HH) + "L" + (cx + hw) + "," + cy + "L" + cx + "," + (cy + DIAMOND_HH) + "L" + (cx - hw) + "," + cy + "Z",
@@ -489,12 +495,18 @@
         }, tri);
         const ga = rep.genes[ia], gb = rep.genes[ib];
         hover(p, function () {
+          if (d === 0) return "<b>" + esc(ga.id) + "</b> with itself" + (r === null ? ": no expression data" : "");
           return "<b>" + esc(ga.id) + "</b> &times; <b>" + esc(gb.id) + "</b><br>Pearson r = " +
             (r === null ? "no data" : r.toFixed(3)) + " <span class='dim'>(" + esc(corrSet.name) + ")</span>";
         }, function () {
           highlightGenes(view, [ga.id, gb.id], true);
           [a, b].forEach(function (c) {
-            el("line", { x1: cx, y1: cy, x2: centerX(c), y2: geneY, stroke: "#fff", "stroke-width": 1, "stroke-dasharray": "3,2", opacity: 0.9 }, guides);
+            // Follow the diagonal through diamond centers to the gene's self-correlation
+            // diamond, then drop straight down into the gene, so the line stays in its column.
+            const gx = centerX(c), selfY = base - DIAMOND_HH;
+            const pts = cx + "," + cy + " " + gx + "," + selfY + " " + gx + "," + geneY;
+            el("polyline", { points: pts, fill: "none", stroke: "#333", "stroke-width": 2.4 }, guides); // visible on white
+            el("polyline", { points: pts, fill: "none", stroke: "#fff", "stroke-width": 1.2, "stroke-dasharray": "3,2" }, guides);
           });
         }, function () { highlightGenes(view, [ga.id, gb.id], false); guides.innerHTML = ""; });
       }
@@ -629,7 +641,9 @@
     }
     const cx = x0 + 2 * p, cy = base - 3 * hh;
     [0, 3].forEach(function (c) {
-      el("line", { x1: cx, y1: cy, x2: x0 + c * p + p / 2, y2: base + 10, stroke: "#fff", "stroke-dasharray": "2,2" }, svg);
+      const gx = x0 + c * p + p / 2;
+      el("polyline", { points: cx + "," + cy + " " + gx + "," + base + " " + gx + "," + (base + 8),
+        fill: "none", stroke: "#fff", "stroke-dasharray": "2,2" }, svg);
     });
     for (let c = 0; c < n; c++) {
       el("rect", { x: x0 + c * p + 2, y: base + 8, width: p - 4, height: 9, fill: GENE_PALETTE[c], stroke: "#333", "stroke-width": 0.6 }, svg);

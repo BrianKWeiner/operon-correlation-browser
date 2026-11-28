@@ -72,7 +72,7 @@ def test_viewer_loads_and_draws(page):
     assert errors == []
     n = 15
     assert pg.locator(".gene").count() == n
-    assert pg.locator(".diamond").count() == n * (n - 1) // 2
+    assert pg.locator(".diamond").count() == n * (n + 1) // 2  # includes the self-correlation row
     assert pg.locator(".cmp-gene").count() > 0
 
 
