@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operon Correlation Browser</title>
+<link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+<div id="app">
+  <header id="header">
+    <div id="intro">
+      <h1 id="title">OPERON CORRELATION BROWSER</h1>
+      <p id="explain">
+        <b>Explore how genes influence each other's expression.</b>
+        Each diamond represents the correlation in expression for the two genes located at the
+        ends of its extended diagonals. Dark red represents the strongest positive correlation.
+        Mouse over a diamond to see the Pearson correlation coefficient for that gene pair.
+      </p>
+      <div id="scale-wrap">
+        <div class="caption">PEARSON CORRELATION COEFFICIENT</div>
+        <svg id="scale" width="420" height="34" aria-label="Color scale"></svg>
+      </div>
+    </div>
+    <div id="legend-wrap">
+      <div class="caption">LEGEND</div>
+      <svg id="legend" width="230" height="150" aria-label="How to read the display"></svg>
+    </div>
+  </header>
+
+  <nav id="nav">
+    <div class="navgroup">
+      <div class="navlabel"><span class="accent">Move backward</span> by X genes</div>
+      <button data-step="-10">-10</button><button data-step="-5">-5</button><button data-step="-1">-1</button>
+    </div>
+    <div id="organism"><span id="org-name"></span> <span id="replicon-name"></span></div>
+    <div class="navgroup right">
+      <div class="navlabel"><span class="accent">Move forward</span> by X genes</div>
+      <button data-step="1">+1</button><button data-step="5">+5</button><button data-step="10">+10</button>
+    </div>
+  </nav>
+
+  <div id="toolbar">
+    <form id="search">
+      <input id="search-box" type="search" placeholder="Locus tag or gene name" aria-label="Find gene">
+      <button type="submit">GO</button>
+      <span id="search-msg"></span>
+    </form>
+    <details id="options">
+      <summary>Display options</summary>
+      <div id="options-body"></div>
+    </details>
+    <details id="about">
+      <summary>About this build</summary>
+      <div id="about-body"></div>
+    </details>
+  </div>
+
+  <svg id="main" aria-label="Correlation triangle and reference genes"></svg>
+
+  <div id="cmp-head">
+    <h2>Orthologous genes in other genomes</h2>
+    <span class="note">Orthologs are displayed in the same color; black indicates that no match exists.</span>
+  </div>
+  <svg id="cmp" aria-label="Comparison genomes"></svg>
+</div>
+<div id="tip" role="tooltip"></div>
+<script src="data.js"></script>
+<script src="viewer.js"></script>
+</body>
+</html>

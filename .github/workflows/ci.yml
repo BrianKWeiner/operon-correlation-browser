@@ -16,7 +16,7 @@ jobs:
       - name: Install DIAMOND (for orthology tests)
         run: sudo apt-get update && sudo apt-get install -y diamond-aligner
       - name: Install package
-        run: pip install -e ".[dev]"
+        run: pip install -e ".[dev,viewer-test]" && playwright install --with-deps chromium
       - name: Lint
         run: ruff check . && ruff format --check .
       - name: Test

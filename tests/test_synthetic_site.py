@@ -1,0 +1,89 @@
+"""End-to-end: build the synthetic site, check the bundle, and (if Playwright is
+installed) load it in headless Chromium."""
+
+import json
+
+import pytest
+
+from ocb.bundle import write_site
+from ocb.synthetic import make_synthetic
+
+
+@pytest.fixture(scope="module")
+def site(tmp_path_factory):
+    data = make_synthetic()
+    out = tmp_path_factory.mktemp("site")
+    write_site(data, out)
+    return out, data
+
+
+def test_bundle_structure(site):
+    out, data = site
+    for name in ("index.html", "viewer.js", "viewer.css", "data.js", "build_summary.txt"):
+        assert (out / name).exists()
+    text = (out / "data.js").read_text()
+    assert text.startswith("window.OCB_DATA = ")
+    loaded = json.loads(text[len("window.OCB_DATA = ") :].rstrip().rstrip(";"))
+    assert loaded["meta"]["genes_in_view"] % 2 == 1
+    rep = loaded["reference"]["replicons"][0]
+    band = loaded["correlations"]["datasets"][0]["bands"][rep["id"]]
+    assert len(band) == len(rep["genes"])
+    assert all(len(row) == loaded["correlations"]["datasets"][0]["k"] for row in band)
+
+
+def test_synthetic_plants_required_features(site):
+    _, data = site
+    genes = data["reference"]["replicons"][0]["genes"]
+    assert any(g["type"] != "CDS" for g in genes) and any(g["pseudo"] for g in genes)
+    assert any(c["replicons"][0]["topology"] == "linear" for c in data["comparisons"])
+    rnaseq = next(s for s in data["operon_sets"] if s["key"] == "rnaseq")
+    seen = {}
+    overlapping = False
+    for u in rnaseq["units"]:
+        for gid in u["genes"]:
+            overlapping |= gid in seen
+            seen[gid] = u["id"]
+    assert overlapping
+    classes = {s["class"] for s in data["site_sets"][0]["sites"]}
+    assert {"primary", "internal", "antisense"} <= classes
+
+
+@pytest.fixture(scope="module")
+def page(site):
+    sync_api = pytest.importorskip("playwright.sync_api", reason="Playwright not installed")
+    out, _ = site
+    with sync_api.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Exception as exc:  # browser binaries not installed
+            pytest.skip(f"Chromium for Playwright unavailable: {exc}")
+        pg = browser.new_page(viewport={"width": 1300, "height": 1000})
+        errors = []
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        pg.on("console", lambda m: m.type == "error" and errors.append(m.text))
+        pg.goto((out / "index.html").as_uri() + "#SYN0068")
+        pg.wait_for_timeout(200)
+        yield pg, errors
+        browser.close()
+
+
+def test_viewer_loads_and_draws(page):
+    pg, errors = page
+    assert errors == []
+    n = 15
+    assert pg.locator(".gene").count() == n
+    assert pg.locator(".diamond").count() == n * (n - 1) // 2
+    assert pg.locator(".cmp-gene").count() > 0
+
+
+def test_viewer_navigation_and_search(page):
+    pg, errors = page
+    pg.click("text=+5")
+    assert pg.evaluate("location.hash").startswith("#SYN0073")
+    pg.click("text=-10")
+    assert pg.evaluate("location.hash").startswith("#SYN0063")
+    pg.fill("#search-box", "syn0123")
+    pg.click("#search button[type=submit]")
+    assert pg.evaluate("location.hash").startswith("#SYN0123")
+    assert "no ortholog anchor" in pg.locator("#cmp").text_content()
+    assert errors == []
