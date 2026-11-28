@@ -100,3 +100,16 @@ def test_viewer_switches_dataset(page):
     assert before != after
     assert "ds=condition_a" in pg.evaluate("location.hash")
     assert errors == []
+
+
+def test_viewer_gene_panel_shows_ortholog_domains(page):
+    page, errors = page
+    page.evaluate("location.hash = '#SYN0068'")
+    page.wait_for_timeout(100)
+    page.locator(".gene.center").click()
+    assert page.evaluate("document.getElementById('gene-dlg').open")
+    rows = page.locator("#gene-body .arch .lt").count()
+    assert rows == 1 + 3  # reference plus one row per comparison genome
+    page.keyboard.press("Escape")
+    assert not page.evaluate("document.getElementById('gene-dlg').open")
+    assert not errors

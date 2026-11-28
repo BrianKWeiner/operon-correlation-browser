@@ -255,6 +255,10 @@
     return band && band[i].some(function (v) { return v !== null; }) ? 1 : null;
   }
 
+  // ---- Protein annotation (Pfam domains, COGs), optional --------------------------
+  const ANN = D.annotation || null;
+  function annOf(genomeKey, id) { return ANN && ANN.genes[genomeKey] ? ANN.genes[genomeKey][id] || null : null; }
+
   // ---- Tooltip --------------------------------------------------------------
   const tip = document.getElementById("tip");
   function placeTip(x0, y0, html) {
@@ -279,9 +283,17 @@
     node.addEventListener("focus", function () { if (onEnter) onEnter(); const h = htmlFn(); showTipAt(node, h); announce(h); });
     node.addEventListener("blur", function () { hideTip(); if (onLeave) onLeave(); });
   }
-  function geneHtml(g, extra) {
+  function geneHtml(g, extra, genomeKey) {
+    const an = annOf(genomeKey || ref.key, g.id);
+    let annLine = "";
+    if (an) {
+      const bits = [];
+      if (an[1] && ANN.cog[an[1]]) bits.push("COG " + esc(an[1].replace(/^COG/, "")) + " [" + esc(ANN.cog[an[1]][1]) + "] " + esc(ANN.cog[an[1]][0]));
+      if (an[2].length) bits.push("Pfam: " + an[2].map(function (d) { return esc((ANN.pfam[d[0]] || [d[0]])[0]); }).join(", "));
+      if (bits.length) annLine = "<br><span class='dim'>" + bits.join("<br>") + "</span>";
+    }
     return "<b>" + esc(g.id) + "</b>" + (g.name ? " (" + esc(g.name) + ")" : "") +
-      "<br>" + esc(g.product || "") +
+      "<br>" + esc(g.product || "") + annLine +
       "<br><span class='dim'>" + g.start.toLocaleString() + "&ndash;" + g.end.toLocaleString() +
       ", " + (g.strand === "+" ? "forward" : "reverse") + " strand" +
       (g.type !== "CDS" ? ", " + esc(g.type) : "") + (g.pseudo ? ", pseudogene" : "") + "</span>" +
@@ -654,7 +666,7 @@
       node.setAttribute("tabindex", "0");
       node.setAttribute("role", "button");
       node.setAttribute("aria-label", g.id + (g.name ? " " + g.name : "") + ", " + (g.product || "") + ", " +
-        (g.strand === "+" ? "forward" : "reverse") + " strand" + (c === HALF ? ", center gene" : ". Press Enter to center on it"));
+        (g.strand === "+" ? "forward" : "reverse") + " strand" + (c === HALF ? ", center gene" : "") + ". Press Enter for protein domains and orthologs");
       if (c === HALF) node.setAttribute("aria-current", "true");
       geneNodes[c] = node;
       if (g.name && g.name !== g.id) {
@@ -664,9 +676,9 @@
       hover(node, function () {
         const nOrth = (cmpByRef.get(g.id) || []).length;
         return geneHtml(g, "<br><span class='dim'>" + (nOrth ? "orthologs outlined in " + nOrth + " of " + D.comparisons.length + " related genomes" : "no ortholog in the related genomes shown") +
-          "</span>" + (c === HALF ? "<br><i>center gene</i>" : "<br><span class='dim'>click to center</span>"));
+          "</span>" + (c === HALF ? "<br><i>center gene</i>" : "") + "<br><span class='dim'>click for protein domains and orthologs</span>");
       }, function () { highlightGenes(view, [g.id], true); }, function () { highlightGenes(view, [g.id], false); });
-      node.addEventListener("click", function () { if (c !== HALF) { state.center = i; render(true); } });
+      node.addEventListener("click", function () { openGenePanel(g, i, node); });
     });
     // Circular replicons: mark where the view crosses the origin.
     if (!linear) {
@@ -767,8 +779,13 @@
             el("rect", { x: tileX(col) - 2, y: y - 3, width: TILE_W + 4, height: GENE_H + 6, fill: "none",
               stroke: "#555", "stroke-width": 1.5, "stroke-dasharray": "4,2" }, svg);
           }
+          node.addEventListener("click", function () {
+            if (refId !== undefined && view.rep.index.has(refId)) openGenePanel(view.rep.genes[view.rep.index.get(refId)], view.rep.index.get(refId), node);
+            else openGenePanel(null, null, node, { comp: c, gene: g });
+          });
           hover(node, function () {
-            return geneHtml(g, refId !== undefined ? "<br>ortholog of <b>" + esc(refId) + "</b>" : "<br><span class='dim'>no ortholog among reference genes in view</span>");
+            return geneHtml(g, (refId !== undefined ? "<br>ortholog of <b>" + esc(refId) + "</b>" : "<br><span class='dim'>no ortholog among reference genes in view</span>") +
+              "<br><span class='dim'>click for protein domains</span>", c.key);
           }, function () { if (refCol !== undefined) highlightGenes(view, [refId], true); },
           function () { if (refCol !== undefined) highlightGenes(view, [refId], false); });
         });
@@ -1172,6 +1189,185 @@
     if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) dlg.close();
   });
 
+  // ---- Gene panel: protein domains of a gene and of its orthologs --------------
+  // Clues for poorly annotated genes: the same protein in a related genome may carry a
+  // better name, and shared Pfam domains show what the proteins have in common.
+  const geneDlg = document.getElementById("gene-dlg");
+  const HYPO = /hypothetical|uncharacteri[sz]ed|unknown function|^putative uncharacterized|^protein$|^conserved protein$|DUF\d|UPF\d/i;
+  const DOMAIN_COLORS = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#b07aa1", "#76b7b2", "#edc948", "#9c755f", "#ff9da7", "#86bcb6", "#d37295", "#a0cbe8"];
+  let geneOpener = null;
+  function isDuf(acc) { const p = ANN && ANN.pfam[acc]; return !!p && /^(DUF|UPF)\d/.test(p[0]); }
+  function cogCats(cogId) {
+    if (!ANN || !cogId || !ANN.cog[cogId]) return [];
+    return ANN.cog[cogId][1].split("").map(function (l) { return [l, (ANN.cog_categories || {})[l] || ""]; });
+  }
+
+  function openGenePanel(refGene, refIdx, from, only) {
+    geneOpener = from || document.activeElement;
+    const rows = [];
+    if (refGene) {
+      rows.push({ genome: ref.display_name, key: ref.key, gene: refGene, ref: true });
+      D.comparisons.forEach(function (c) {
+        const oid = c.orth[refGene.id];
+        if (oid === undefined) { rows.push({ genome: c.display_name, key: c.key, gene: null }); return; }
+        const hit = c.index.get(oid);
+        rows.push({ genome: c.display_name, key: c.key, gene: hit ? c.replicons[hit.rep].genes[hit.idx] : { id: oid } });
+      });
+    } else {
+      rows.push({ genome: only.comp.display_name, key: only.comp.key, gene: only.gene, ref: true });
+    }
+    const head = rows[0].gene;
+    const title = document.getElementById("gene-title");
+    title.innerHTML = "<b>" + esc(head.id) + "</b>" + (head.name ? " <i>" + esc(head.name) + "</i>" : "") +
+      " &nbsp;<span class='prod'>" + esc(head.product || "") + "</span>" +
+      (refGene ? "" : " <span class='dim'>(" + esc(only.comp.display_name) + "; no ortholog among the reference genes in view)</span>");
+    const body = document.getElementById("gene-body");
+    body.innerHTML = "";
+
+    if (refGene) {
+      const acts = document.createElement("div"); acts.className = "gene-actions";
+      const isCenter = refIdx === state.center;
+      const go = document.createElement("button");
+      go.type = "button"; go.className = "btn"; go.textContent = isCenter ? "This is the center gene" : "Center the view on " + refGene.id;
+      go.disabled = isCenter;
+      go.addEventListener("click", function () { geneDlg.close(); state.center = refIdx; render(true); });
+      acts.appendChild(go);
+      acts.appendChild(document.createTextNode(refGene.start.toLocaleString() + "–" + refGene.end.toLocaleString() +
+        ", " + (refGene.strand === "+" ? "forward" : "reverse") + " strand"));
+      body.appendChild(acts);
+      body.appendChild(cluesBox(rows));
+    }
+    body.appendChild(architectures(rows));
+    const note = document.createElement("p"); note.className = "gene-note";
+    note.textContent = ANN
+      ? "Proteins drawn to scale and shifted so the domain shared by most of them lines up. Domains: Pfam families above the gathering threshold; COG: best-matching cluster of orthologous groups. Orthologs as used for the rows below the picture."
+      : "No protein-domain annotation in this build; products are as annotated in each genome.";
+    body.appendChild(note);
+    hideTip();
+    geneDlg.appendChild(tip);
+    if (!geneDlg.open) geneDlg.showModal();
+    const first = body.querySelector("button:not([disabled])") || geneDlg.querySelector(".dlg-close");
+    first.focus();
+  }
+
+  function cluesBox(rows) {
+    const refRow = rows[0], g = refRow.gene;
+    const box = document.createElement("div");
+    const items = [];
+    const others = rows.slice(1).filter(function (r) { return r.gene && r.gene.product && !HYPO.test(r.gene.product); });
+    const hypo = !g.product || HYPO.test(g.product);
+    if (hypo) {
+      others.forEach(function (r) { items.push("<i>" + esc(r.genome) + "</i>: " + esc(r.gene.id) + " is annotated as <b>" + esc(r.gene.product) + "</b>"); });
+      const an = annOf(refRow.key, g.id);
+      if (an) {
+        an[2].filter(function (d) { return !isDuf(d[0]); }).forEach(function (d) {
+          const p = ANN.pfam[d[0]];
+          items.push("Pfam domain <b>" + esc(p[0]) + "</b> (" + esc(p[1]) + "), residues " + d[1] + "–" + d[2]);
+        });
+        cogCats(an[1]).forEach(function (c) {
+          if (c[0] !== "S" && c[0] !== "R") items.push("COG category <b>" + esc(c[0]) + "</b>: " + esc(c[1]) + " (" + esc(an[1]) + ", " + esc(ANN.cog[an[1]][0]) + ")");
+        });
+      }
+    }
+    if (!items.length) return document.createElement("span");
+    box.className = "clues";
+    box.innerHTML = "<b>" + esc(g.id) + " is annotated as “" + esc(g.product || "no product") + "”. Clues to its function:</b><ul><li>" + items.join("</li><li>") + "</li></ul>";
+    return box;
+  }
+
+  function architectures(rows) {
+    const wrap = document.createElement("div");
+    const grid = document.createElement("div"); grid.className = "arch";
+    ["Genome", "Gene", "Product", "COG", "Protein domains (to scale)"].forEach(function (h) {
+      const d = document.createElement("div"); d.className = "hd"; d.textContent = h; grid.appendChild(d);
+    });
+    // Anchor: the Pfam family found in most rows (the reference's first domain breaks ties).
+    const anns = rows.map(function (r) { return r.gene ? annOf(r.key, r.gene.id) : null; });
+    const count = new Map();
+    anns.forEach(function (a) {
+      if (!a) return;
+      new Set(a[2].map(function (d) { return d[0]; })).forEach(function (acc) { count.set(acc, (count.get(acc) || 0) + 1); });
+    });
+    let anchor = null, best = 0;
+    const refFirst = anns[0] && anns[0][2].length ? anns[0][2][0][0] : null;
+    count.forEach(function (n, acc) { if (n > best || (n === best && acc === refFirst)) { anchor = acc; best = n; } });
+    const anchorStart = anns.map(function (a) {
+      if (!a || !anchor) return null;
+      const d = a[2].find(function (x) { return x[0] === anchor; });
+      return d ? d[1] : null;
+    });
+    const maxStart = Math.max.apply(null, anchorStart.map(function (v) { return v || 0; }).concat([0]));
+    const shift = anchorStart.map(function (v) { return v === null || best < 2 ? 0 : maxStart - v; });
+    let span = 1;
+    anns.forEach(function (a, k) { if (a && a[0]) span = Math.max(span, shift[k] + a[0]); });
+    const SW = 440, scale = (SW - 10) / span;
+    const domColor = new Map();
+    const colorOf = function (acc) {
+      if (isDuf(acc)) return "#c9c9c9";
+      if (!domColor.has(acc)) domColor.set(acc, DOMAIN_COLORS[domColor.size % DOMAIN_COLORS.length]);
+      return domColor.get(acc);
+    };
+    rows.forEach(function (r, k) {
+      const cls = r.ref ? " ref" : "";
+      const cell = function (html, c) { const d = document.createElement("div"); d.className = c + cls; d.innerHTML = html; grid.appendChild(d); return d; };
+      cell(esc(r.genome), "gn");
+      if (!r.gene) {
+        cell("<span class='dim'>no ortholog</span>", "lt"); cell("", "pr"); cell("", "cg"); cell("", "dm");
+        return;
+      }
+      const g = r.gene, a = anns[k];
+      cell("<b>" + esc(g.id) + "</b>" + (g.name && g.name !== g.id ? " " + esc(g.name) : ""), "lt");
+      const hypo = !g.product || HYPO.test(g.product);
+      cell(esc(g.product || "–"), "pr " + (hypo ? "hypo" : (rows[0].gene && HYPO.test(rows[0].gene.product || "") && !r.ref ? "informative" : "")));
+      const cc = a ? cogCats(a[1]) : [];
+      const cg = cell(cc.length ? esc(cc.map(function (c) { return c[0]; }).join("")) + " <span class='dim'>" + esc((a[1] || "").replace(/^COG/, "")) + "</span>" : "<span class='dim'>–</span>", "cg");
+      if (cc.length) cg.title = a[1] + ": " + ANN.cog[a[1]][0] + "\n" + cc.map(function (c) { return c[0] + " = " + c[1]; }).join("\n");
+      const dm = cell("", "dm");
+      const svg = el("svg", { width: SW, height: 22 });
+      dm.appendChild(svg);
+      if (!a || !a[0]) { el("text", { x: 4, y: 15, "font-size": 11, fill: "#767676" }, svg).textContent = ANN ? "no Pfam domain" : ""; return; }
+      const x0 = 5 + shift[k] * scale;
+      el("line", { x1: x0, x2: x0 + a[0] * scale, y1: 11, y2: 11, stroke: "#888", "stroke-width": 3 }, svg);
+      el("text", { x: Math.min(SW - 2, x0 + a[0] * scale + 2), y: 21, "font-size": 8, fill: "#999", "text-anchor": "end" }, svg).textContent = a[0] + " aa";
+      a[2].forEach(function (d) {
+        const p = ANN.pfam[d[0]] || [d[0], ""];
+        const x = x0 + (d[1] - 1) * scale, w = Math.max(2, (d[2] - d[1] + 1) * scale);
+        const fill = colorOf(d[0]);
+        const box = el("rect", { x: x, y: 3, width: w, height: 16, rx: 4, fill: fill, stroke: "#0006" }, svg);
+        if (w > p[0].length * 5.6 + 4) {
+          el("text", { x: x + w / 2, y: 14.5, "text-anchor": "middle", "font-size": 9, fill: isDark(fill) ? "#fff" : "#000" }, svg).textContent = p[0];
+        }
+        hover(box, function () {
+          return "<b>" + esc(p[0]) + "</b> " + esc(d[0]) + "<br>" + esc(p[1]) + (p[2] ? " <span class='dim'>(clan " + esc(p[2]) + ")</span>" : "") +
+            "<br><span class='dim'>" + esc(g.id) + " residues " + d[1] + "–" + d[2] + "</span>";
+        });
+      });
+    });
+    wrap.appendChild(grid);
+    if (domColor.size || count.size) {
+      const key = document.createElement("div"); key.className = "domkey";
+      count.forEach(function (n, acc) {
+        const p = ANN.pfam[acc] || [acc, ""];
+        const s = document.createElement("span");
+        s.innerHTML = "<span class='sw' style='background:" + colorOf(acc) + "'></span><b>" + esc(p[0]) + "</b> " + esc(p[1]) + " <span class='dim'>(" + n + " of " + rows.filter(function (r) { return r.gene; }).length + ")</span>";
+        key.appendChild(s);
+      });
+      wrap.appendChild(key);
+    }
+    return wrap;
+  }
+  geneDlg.querySelector(".dlg-close").addEventListener("click", function () { geneDlg.close(); });
+  geneDlg.addEventListener("close", function () {
+    hideTip();
+    document.body.appendChild(tip);
+    if (geneOpener && document.contains(geneOpener)) geneOpener.focus();
+  });
+  geneDlg.addEventListener("click", function (e) {
+    if (e.target !== geneDlg) return;
+    const b = geneDlg.getBoundingClientRect();
+    if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) geneDlg.close();
+  });
+
   // ---- Navigation, search and keyboard shortcuts --------------------------------
   function move(step) {
     const rep = ref.replicons[state.rep], n = rep.genes.length;
@@ -1242,7 +1438,7 @@
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") { closePopovers(null); return; }
     const t = e.target;
-    if (dlg.open || e.ctrlKey || e.metaKey || e.altKey || (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName))) return;
+    if (dlg.open || geneDlg.open || e.ctrlKey || e.metaKey || e.altKey || (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName))) return;
     const steps = { "[": -1, "]": 1, "{": -10, "}": 10 };
     if (steps[e.key] !== undefined) { e.preventDefault(); move(steps[e.key]); }
     else if (e.key === "/") { e.preventDefault(); box.focus(); box.select(); }

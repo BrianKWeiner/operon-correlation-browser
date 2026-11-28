@@ -130,3 +130,28 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
 .legend-row .num { text-align: right; font-variant-numeric: tabular-nums; }
 .legend-actions { margin-top: 6px; display: flex; gap: 8px; align-items: center; font-size: 11px; color: var(--ink-3); }
 .scatter-note { max-width: 880px; font-size: 11px; color: var(--ink-3); margin: 8px 0 0; }
+
+/* Gene panel: domain architectures of a gene and its orthologs */
+#gene-dlg {
+  border: 1px solid var(--line); border-radius: 3px; padding: 14px 18px; width: min(1100px, 96vw); max-height: 94vh;
+  box-shadow: 0 2px 8px rgba(0,0,0,.2); color: var(--ink);
+}
+#gene-dlg::backdrop { background: rgba(0,0,0,0.35); }
+.dlg-close { position: absolute; top: 6px; right: 10px; border: 0; background: none; font-size: 22px; cursor: pointer; color: var(--ink-3); }
+#gene-title { margin: 0 30px 6px 0; font-size: 14px; }
+#gene-title .prod { color: var(--ink-2); }
+.gene-actions { display: flex; gap: 8px; align-items: center; margin: 4px 0 10px; font-size: 12px; color: var(--ink-3); }
+.clues { background: #fff8e1; border: 1px solid #f0d890; border-radius: 3px; padding: 6px 10px; font-size: 12px; margin-bottom: 10px; }
+.clues ul { margin: 2px 0 0; padding-left: 18px; }
+.arch { display: grid; grid-template-columns: 170px 150px minmax(180px, 1fr) 70px 440px; gap: 4px 10px; align-items: center; font-size: 12px; }
+.arch .hd { color: var(--ink-3); font-weight: bold; border-bottom: 1px solid #eee; padding-bottom: 2px; }
+.arch .gn { font-style: italic; color: var(--ink-2); }
+.arch .lt b { color: var(--ink); }
+.arch .pr.informative { font-weight: bold; }
+.arch .pr.hypo { color: var(--ink-3); }
+.arch .cg { font-variant-numeric: tabular-nums; }
+.arch .ref { background: #eef3fa; }
+.arch svg text { pointer-events: none; }
+.domkey { margin-top: 10px; font-size: 11px; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.domkey .sw { display: inline-block; width: 12px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; border: 1px solid #0003; }
+.gene-note { font-size: 11px; color: var(--ink-3); margin: 10px 0 0; }

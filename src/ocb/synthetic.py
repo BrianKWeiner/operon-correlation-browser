@@ -348,6 +348,7 @@ def make_synthetic(seed: int = 7) -> dict:
             ],
         },
         "operon_sets": _operon_sets(rng, ref_genes, operons),
+        "annotation": _annotation(rng, ref_genes, comparisons, orthologs),
         "site_sets": [
             {
                 "key": "tss",
@@ -365,6 +366,38 @@ def make_synthetic(seed: int = 7) -> dict:
             },
         ],  # fmt: skip
     }
+
+
+def _annotation(rng, ref_genes, comparisons, orthologs):
+    """Fake Pfam domains and COGs: orthologs share their reference gene's architecture."""
+    pfam = {f"PF{n:05d}": [f"Dom{n}", f"Synthetic domain {n}", None] for n in range(1, 41)}
+    pfam["PF09999"] = ["DUF9999", "Domain of unknown function", None]
+    cog = {
+        f"COG{n:04d}": [f"Synthetic function {n}", "CEGIJKLMOPQRTS"[n % 14]] for n in range(1, 31)
+    }
+    cats = {c: f"Category {c}" for c in "CEGIJKLMOPQRST"}
+    cats.update({"S": "Function unknown", "R": "General function prediction only"})
+    genes = {"ref": {}}
+    arch = {}
+    for g in ref_genes:
+        length = int(rng.integers(120, 700))
+        doms, pos = [], int(rng.integers(5, 40))
+        for _ in range(int(rng.integers(0, 3))):
+            w = int(rng.integers(60, 160))
+            if pos + w > length:
+                break
+            doms.append([f"PF{int(rng.integers(1, 41)):05d}", pos, pos + w])
+            pos += w + int(rng.integers(5, 40))
+        c = f"COG{int(rng.integers(1, 31)):04d}" if rng.random() < 0.75 else None
+        arch[g["id"]] = (length, c, doms)
+        genes["ref"][g["id"]] = [length, c, doms]
+    for comp in comparisons:
+        out = genes.setdefault(comp["key"], {})
+        for ref_id, cid in orthologs.get(comp["key"], {}).items():
+            length, c, doms = arch[ref_id]
+            shift = int(rng.integers(-15, 25))
+            out[cid] = [length + shift, c, [[a, max(1, s + shift), e + shift] for a, s, e in doms]]
+    return {"pfam": pfam, "cog": cog, "cog_categories": cats, "genes": genes}
 
 
 def main(argv: list[str] | None = None) -> int:

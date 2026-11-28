@@ -30,7 +30,7 @@
   </header>
   <p id="explain">
     Each diamond is the expression correlation (Pearson r) of the two genes at the ends of its diagonals.
-    Hover or focus a diamond to see r; click it for a per-sample scatter plot; click a gene to center on it.
+    Hover or focus a diamond to see r; click it for a per-sample scatter plot. Click a gene for its protein domains and orthologs.
   </p>
   <p id="search-msg" role="status" aria-live="polite"></p>
 
@@ -64,6 +64,11 @@
   <button id="scatter-close" type="button" aria-label="Close scatter plot">&times;</button>
   <div id="scatter-title"></div>
   <div id="scatter-body" aria-live="polite"></div>
+</dialog>
+<dialog id="gene-dlg" aria-labelledby="gene-title">
+  <button class="dlg-close" type="button" aria-label="Close gene details">&times;</button>
+  <div id="gene-title"></div>
+  <div id="gene-body"></div>
 </dialog>
 <div id="tip" role="tooltip"></div>
 <script src="data.js"></script>

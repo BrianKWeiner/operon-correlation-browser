@@ -236,6 +236,54 @@ def _read_operons(cfg: Config, log=print) -> list[dict]:
     return json.loads(path.read_text())
 
 
+def _read_annotation(cfg: Config, keys: list[str], log=print) -> dict | None:
+    """Pfam domains and COGs per protein, from work/{key}.pfam.tsv and work/{key}.cog.tsv.
+
+    Bundled as {pfam: {acc: [name, description, clan]}, cog: {id: [name, categories]},
+    cog_categories: {letter: description}, genes: {genome: {gene: [length, cog, domains]}}},
+    where domains are [acc, start, end] in protein coordinates.
+    """
+    import csv
+
+    pfam: dict[str, list] = {}
+    cog: dict[str, list] = {}
+    genes: dict[str, dict] = {}
+    found = False
+    for key in keys:
+        out = genes.setdefault(key, {})
+        p = cfg.work_dir / f"{key}.pfam.tsv"
+        if p.exists():
+            found = True
+            with open(p, newline="") as fh:
+                for r in csv.DictReader(fh, delimiter="\t"):
+                    rec = out.setdefault(r["gene"], [int(r["length"]), None, []])
+                    rec[2].append([r["pfam_acc"], int(r["start"]), int(r["end"])])
+                    pfam.setdefault(
+                        r["pfam_acc"], [r["pfam_name"], r["description"], r.get("clan") or None]
+                    )
+        c = cfg.work_dir / f"{key}.cog.tsv"
+        if c.exists():
+            found = True
+            with open(c, newline="") as fh:
+                for r in csv.DictReader(fh, delimiter="\t"):
+                    rec = out.setdefault(r["gene"], [None, None, []])
+                    rec[1] = r["cog"]
+                    cog.setdefault(r["cog"], [r["cog_name"], r["categories"]])
+    if not found:
+        return None
+    for recs in genes.values():
+        for rec in recs.values():
+            rec[2].sort(key=lambda d: d[1])
+    cats = {}
+    cpath = cfg.work_dir / "cog_categories.tsv"
+    if cpath.exists():
+        with open(cpath, newline="") as fh:
+            cats = {r["letter"]: r["description"] for r in csv.DictReader(fh, delimiter="\t")}
+    n = sum(len(v) for v in genes.values())
+    log(f"[bundle] annotation: {n} proteins, {len(pfam)} Pfam families, {len(cog)} COGs")
+    return {"pfam": pfam, "cog": cog, "cog_categories": cats, "genes": genes}
+
+
 def _read_orthologs(cfg: Config) -> dict[str, dict[str, str]]:
     path = cfg.work_dir / "orthologs.tsv"
     out: dict[str, dict[str, str]] = {c.key: {} for c in cfg.comparisons}
@@ -387,6 +435,9 @@ def stage_bundle(cfg: Config, log=print) -> Path:
         "orthologs": orth,
         "correlations": {"default": corr[0]["key"] if corr else None, "datasets": corr},
         "operon_sets": _read_operons(cfg, log),
+        "annotation": _read_annotation(
+            cfg, [cfg.reference.key] + [c.key for c in cfg.comparisons], log
+        ),
         "site_sets": [],
     }
     index = write_site(data, cfg.output)
