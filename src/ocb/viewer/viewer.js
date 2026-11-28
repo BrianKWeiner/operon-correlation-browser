@@ -3,8 +3,9 @@
  *
  * Plain JavaScript, no framework, no build step. Reads window.OCB_DATA (written
  * by `ocb build` into data.js) and draws everything as SVG. Layout, top to bottom:
- * correlation triangle, operon tracks and start-site lane, reference gene row,
- * reverse-strand site lane and more operon tracks, then one row per comparison genome.
+ * correlation triangle (with the color key in its empty upper corners), operon tracks
+ * and start-site lane, reference gene row, reverse-strand site lane and more operon
+ * tracks, then one row per comparison genome.
  */
 (function () {
   "use strict";
@@ -17,31 +18,33 @@
   const GAP = 12;             // gap between tiles (room for site marks)
   const PITCH = TILE_W + GAP; // distance between gene centers
   const GENE_H = 20;          // gene arrow height
-  const ARROW = 9;            // length of arrow point
+  const ARROW = 11;           // length of arrow point
   const X0 = 96;              // left margin, holds operon track labels
   const DIAMOND_HH = 18;      // diamond half-height (the original squashes diamonds vertically)
   const SUBROW_H = 5, SUBROW_GAP = 2, TRACK_GAP = 4;
   const LANE_H = 16;          // height of each transcript-site lane
+  const NAME_H = 11;          // gene-name line under the reference row
   const NO_DATA = "#5c5c5c";
   const NO_ORTHOLOG = "#000000";
 
-  // Gene palette sampled from the original screenshot (15 colors), extended for larger views.
+  // Gene palette after the original screenshot; near-duplicate and near-white colors replaced
+  // so that every column is distinguishable (white tiles made ortholog calls ambiguous).
   const GENE_PALETTE = [
-    "#00dfff", "#00ff00", "#0088ff", "#cdffaa", "#ff23ff", "#ffffe1", "#ff6f72", "#c6ffff",
-    "#ffa700", "#d8d8ff", "#fffc00", "#00e438", "#ffb7e4", "#00d3da", "#ffffff",
-    "#b38cff", "#ff9e5e", "#9be0a0", "#e6c27a", "#a0c4ff", "#ff5c9e", "#c8e65a", "#7fd6c2",
-    "#f2a7a7", "#d9b3ff", "#ffd27f", "#8fe3ff", "#e0e0a0", "#ffb38c", "#b0f0d0", "#f0c0f0",
+    "#00dfff", "#00ff00", "#0088ff", "#c8e65a", "#ff23ff", "#e6c27a", "#ff6f72", "#7fd6c2",
+    "#ffa700", "#d8d8ff", "#fffc00", "#a0522d", "#ffb7e4", "#b38cff", "#9be0a0",
+    "#ff9e5e", "#a0c4ff", "#ff5c9e", "#f2a7a7", "#d9b3ff", "#ffd27f", "#8fe3ff", "#e0e0a0",
+    "#ffb38c", "#b0f0d0", "#f0c0f0", "#6fa8dc", "#c27ba0", "#93c47d", "#e69138", "#8e7cc3",
   ];
-  const OPERON_PALETTE = ["#d62728", "#e6c300", "#2ca02c", "#17becf", "#8c564b", "#1f77b4", "#9467bd", "#e377c2"];
+  // Operon bars alternate two greys, as in the original, so strong color stays with correlation.
+  const OPERON_PALETTE = ["#4d4d4d", "#a3a3a3"];
   const RAMPS = {
     // MATLAB "jet": dark blue, blue, cyan, green, yellow, orange, red, dark red.
     original: [[0, "#00008f"], [0.125, "#0000ff"], [0.375, "#00ffff"], [0.5, "#80ff80"],
                [0.625, "#ffff00"], [0.75, "#ff8000"], [0.875, "#ff0000"], [1, "#800000"]],
-    // Viridis: perceptually uniform and color-blind safe.
-    viridis: [[0, "#440154"], [0.11, "#482878"], [0.22, "#3e4a89"], [0.33, "#31688e"],
-              [0.44, "#26828e"], [0.56, "#1f9e89"], [0.67, "#35b779"], [0.78, "#6ece58"],
-              [0.89, "#b5de2b"], [1, "#fde725"]],
+    // Diverging blue-white-red (ColorBrewer RdBu), color-blind safe, white at r = 0.
+    diverging: [[0, "#2166ac"], [0.25, "#67a9cf"], [0.5, "#f7f7f7"], [0.75, "#ef8a62"], [1, "#b2182b"]],
   };
+  const RAMP_DOMAIN = { diverging: [-1, 1] }; // others use the build's color_min..color_max
   const SITE_COLOR = { start: "#1a7a34", end: "#b2182b" };
   const EXPECTED_WINDOW = { start: 500, end: 300 }; // bp around operon ends counted as "expected"
 
@@ -49,7 +52,9 @@
   const N = meta.genes_in_view;
   const HALF = (N - 1) >> 1;
   const CMIN = meta.color_min, CMAX = meta.color_max;
-  const WIDTH = X0 + N * PITCH + 24;
+  const WIDTH = 2 * X0 + N * PITCH;
+  document.documentElement.style.setProperty("--fig-w", (WIDTH + 32) + "px");
+  document.documentElement.style.setProperty("--x0", (100 * X0 / WIDTH).toFixed(3) + "%");
 
   // ---- Indexes built once at load -------------------------------------------
   const ref = D.reference;
@@ -114,24 +119,33 @@
   });
 
   // ---- State, kept in the URL hash -------------------------------------------
-  const state = {
-    rep: 0,
-    center: 0,
-    ops: new Set(D.operon_sets.map(function (s) { return s.key; })),
-    sites: new Set(D.site_sets.map(function (s) { return s.key; })),
-    starts: true, ends: true, antisense: true,
-    conds: new Set(siteConditions),
-    flip: meta.auto_flip !== false,
-    ramp: "original",
-    tracks: "split",
-    dataset: D.correlations.default,
-  };
+  function defaults() {
+    return {
+      rep: 0,
+      center: 0,
+      ops: new Set(D.operon_sets.map(function (s) { return s.key; })),
+      sites: new Set(D.site_sets.map(function (s) { return s.key; })),
+      starts: true, ends: true, antisense: true,
+      conds: new Set(siteConditions),
+      flip: meta.auto_flip !== false,
+      ramp: "original",
+      tracks: "split",
+      dataset: D.correlations.default,
+    };
+  }
+  const state = defaults();
+  let hashMiss = null; // gene named in the URL that does not exist
+
+  function sameSet(a, b) { return a.size === b.size && Array.from(a).every(function (x) { return b.has(x); }); }
 
   function readHash() {
     const parts = decodeURIComponent(location.hash.replace(/^#/, "")).split("&");
+    const keep = { rep: state.rep, center: state.center };
+    Object.assign(state, defaults(), keep);
+    hashMiss = null;
     if (parts[0]) {
       const hit = geneLookup.get(parts[0].toLowerCase());
-      if (hit) { state.rep = hit.rep; state.center = hit.idx; }
+      if (hit) { state.rep = hit.rep; state.center = hit.idx; } else hashMiss = parts[0];
     }
     parts.slice(1).forEach(function (p) {
       const kv = p.split("="), k = kv[0], v = kv[1] || "";
@@ -149,19 +163,37 @@
     });
   }
 
-  function writeHash() {
+  function changedOptions() {
+    const d = defaults();
+    let n = 0;
+    if (!sameSet(state.ops, d.ops)) n++;
+    if (!sameSet(state.sites, d.sites)) n++;
+    if (!sameSet(state.conds, d.conds)) n++;
+    ["starts", "ends", "antisense", "flip", "ramp", "tracks"].forEach(function (k) { if (state[k] !== d[k]) n++; });
+    if (corrSet.key && corrSet.key !== D.correlations.default) n++;
+    return n;
+  }
+
+  /** Write the view into the URL. push=true makes a history entry (the center gene changed). */
+  function writeHash(push) {
     const g = ref.replicons[state.rep].genes[state.center];
-    const parts = [g.id, "ops=" + Array.from(state.ops).join(","), "sites=" + Array.from(state.sites).join(",")];
-    if (siteConditions.size && state.conds.size !== siteConditions.size) parts.push("cond=" + Array.from(state.conds).join(","));
+    const d = defaults();
+    const parts = [g.id];
+    if (!sameSet(state.ops, d.ops)) parts.push("ops=" + Array.from(state.ops).join(","));
+    if (!sameSet(state.sites, d.sites)) parts.push("sites=" + Array.from(state.sites).join(","));
+    if (!sameSet(state.conds, d.conds)) parts.push("cond=" + Array.from(state.conds).join(","));
     if (!state.starts) parts.push("st=0");
     if (!state.ends) parts.push("en=0");
     if (!state.antisense) parts.push("as=0");
-    if (state.flip !== (meta.auto_flip !== false)) parts.push("flip=" + (state.flip ? 1 : 0));
+    if (state.flip !== d.flip) parts.push("flip=" + (state.flip ? 1 : 0));
     if (state.ramp !== "original") parts.push("ramp=" + state.ramp);
     if (state.tracks !== "split") parts.push("tracks=" + state.tracks);
     if (corrSet.key && corrSet.key !== D.correlations.default) parts.push("ds=" + corrSet.key);
     const h = "#" + parts.join("&");
-    if (location.hash !== h) history.replaceState(null, "", h);
+    if (location.hash !== h) {
+      if (push && location.hash) history.pushState(null, "", h); else history.replaceState(null, "", h);
+    }
+    document.title = g.id + (g.name ? " " + g.name : "") + " · " + ref.display_name + " · Operon Correlation Browser";
   }
 
   // ---- Small helpers --------------------------------------------------------
@@ -177,10 +209,12 @@
     });
   }
   function hexToRgb(h) { return [1, 3, 5].map(function (i) { return parseInt(h.substr(i, 2), 16); }); }
+  function isDark(hex) { const c = hexToRgb(hex); return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] < 110; }
+  function rampDomain() { return RAMP_DOMAIN[state.ramp] || [CMIN, CMAX]; }
   function rampColor(r) {
     if (r === null || r === undefined) return NO_DATA;
-    const stops = RAMPS[state.ramp];
-    const t = Math.max(0, Math.min(1, (r - CMIN) / (CMAX - CMIN)));
+    const stops = RAMPS[state.ramp], dom = rampDomain();
+    const t = Math.max(0, Math.min(1, (r - dom[0]) / (dom[1] - dom[0])));
     for (let i = 1; i < stops.length; i++) {
       if (t <= stops[i][0]) {
         const a = stops[i - 1], b = stops[i], f = (t - a[0]) / (b[0] - a[0]);
@@ -190,6 +224,7 @@
     }
     return stops[stops.length - 1][1];
   }
+  function diamondFill(r) { return r === null || r === undefined ? "url(#nodata)" : rampColor(r); }
   function tileX(col) { return X0 + col * PITCH + GAP / 2; }
   function centerX(col) { return X0 + col * PITCH + PITCH / 2; }
 
@@ -219,20 +254,27 @@
 
   // ---- Tooltip --------------------------------------------------------------
   const tip = document.getElementById("tip");
-  function showTip(evt, html) {
+  function placeTip(x0, y0, html) {
     tip.innerHTML = html;
     tip.style.display = "block";
     const pad = 14, w = tip.offsetWidth, h = tip.offsetHeight;
-    let x = evt.clientX + pad, y = evt.clientY + pad;
-    if (x + w > window.innerWidth) x = evt.clientX - w - pad;
-    if (y + h > window.innerHeight) y = evt.clientY - h - pad;
-    tip.style.left = x + "px"; tip.style.top = y + "px";
+    let x = x0 + pad, y = y0 + pad;
+    if (x + w > window.innerWidth) x = x0 - w - pad;
+    if (y + h > window.innerHeight) y = y0 - h - pad;
+    tip.style.left = Math.max(4, x) + "px"; tip.style.top = Math.max(4, y) + "px";
   }
+  function showTip(evt, html) { placeTip(evt.clientX, evt.clientY, html); }
+  function showTipAt(node, html) { const b = node.getBoundingClientRect(); placeTip(b.right - 6, b.top + b.height / 2, html); }
   function hideTip() { tip.style.display = "none"; }
+  const srStatus = document.getElementById("sr-status");
+  function announce(html) { const t = document.createElement("div"); t.innerHTML = html.replace(/<br>|<hr>/g, ". "); srStatus.textContent = t.textContent; }
+  /** Hover and keyboard focus show the same information. */
   function hover(node, htmlFn, onEnter, onLeave) {
     node.addEventListener("mousemove", function (e) { showTip(e, htmlFn()); });
     node.addEventListener("mouseenter", function () { if (onEnter) onEnter(); });
     node.addEventListener("mouseleave", function () { hideTip(); if (onLeave) onLeave(); });
+    node.addEventListener("focus", function () { if (onEnter) onEnter(); const h = htmlFn(); showTipAt(node, h); announce(h); });
+    node.addEventListener("blur", function () { hideTip(); if (onLeave) onLeave(); });
   }
   function geneHtml(g, extra) {
     return "<b>" + esc(g.id) + "</b>" + (g.name ? " (" + esc(g.name) + ")" : "") +
@@ -250,17 +292,17 @@
       ? "M" + x + "," + y + "h" + (w - a) + "l" + a + "," + h / 2 + "l" + -a + "," + h / 2 + "h" + -(w - a) + "z"
       : "M" + (x + w) + "," + y + "h" + -(w - a) + "l" + -a + "," + h / 2 + "l" + a + "," + h / 2 + "h" + (w - a) + "z";
   }
-  function drawGene(parent, g, col, y, fill, forward, cls) {
+  function drawGene(parent, g, col, y, fill, forward, cls, label) {
     const grp = el("g", { class: cls }, parent);
     const x = tileX(col);
     el("path", { d: arrowPath(x, y, forward), fill: fill }, grp);
-    const dark = fill === NO_ORTHOLOG;
+    const text = label || g.id;
     const t = el("text", {
       x: x + TILE_W / 2 + (forward ? -ARROW / 3 : ARROW / 3), y: y + GENE_H / 2 + 4,
-      "text-anchor": "middle", "font-size": 9, "font-weight": "bold", fill: dark ? "#fff" : "#000",
+      "text-anchor": "middle", "font-size": 9, "font-weight": "bold", fill: isDark(fill) ? "#fff" : "#000",
     }, grp);
-    t.textContent = g.id;
-    if (g.id.length * 5.8 > TILE_W - ARROW - 4) { t.setAttribute("textLength", TILE_W - ARROW - 6); t.setAttribute("lengthAdjust", "spacingAndGlyphs"); }
+    t.textContent = text;
+    if (text.length * 5.8 > TILE_W - ARROW - 4) { t.setAttribute("textLength", TILE_W - ARROW - 6); t.setAttribute("lengthAdjust", "spacingAndGlyphs"); }
     return grp;
   }
   function startMark(parent, x, base, dir, up, opacity, width) {
@@ -452,27 +494,81 @@
 
   // ---- Highlighting ---------------------------------------------------------
   let geneNodes = [];
+  const cmpByRef = new Map(); // reference gene id -> its ortholog tiles in the comparison rows
   function highlightGenes(view, ids, on) {
     ids.forEach(function (id) {
       const c = view.colOf.get(id);
       if (c !== undefined && geneNodes[c]) geneNodes[c].classList.toggle("hl", on);
+      (cmpByRef.get(id) || []).forEach(function (n) { n.classList.toggle("hl", on); });
     });
   }
 
+  // ---- Keyboard navigation of the triangle (roving tabindex) ----------------
+  let diamonds = new Map(); // "a,b" -> path node
+  let focusKey = HALF + "," + (HALF + 1);
+  function moveFocus(a, b) {
+    const next = diamonds.get(a + "," + b);
+    if (!next) return;
+    const cur = diamonds.get(focusKey);
+    if (cur) cur.setAttribute("tabindex", "-1");
+    focusKey = a + "," + b;
+    next.setAttribute("tabindex", "0");
+    next.focus();
+  }
+  document.getElementById("main").addEventListener("keydown", function (e) {
+    const t = e.target;
+    if (t.classList && t.classList.contains("diamond")) {
+      const ab = focusKey.split(",").map(Number), a = ab[0], b = ab[1];
+      const moves = {
+        ArrowLeft: [a - 1, b - 1], ArrowRight: [a + 1, b + 1],
+        ArrowUp: b + 1 < N ? [a, b + 1] : [a - 1, b], ArrowDown: b > a ? [a, b - 1] : null,
+        Home: [HALF, HALF],
+      };
+      if (moves[e.key] !== undefined) { e.preventDefault(); if (moves[e.key]) moveFocus(moves[e.key][0], moves[e.key][1]); }
+      else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); t.dispatchEvent(new MouseEvent("click")); }
+    } else if (t.closest && t.closest(".gene") && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault(); t.closest(".gene").dispatchEvent(new MouseEvent("click"));
+    }
+  });
+
+  function defs(svg) {
+    const d = el("defs", {}, svg);
+    // "No data" is hatched so it cannot be read as a value on the scale.
+    const p = el("pattern", { id: "nodata", width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, d);
+    el("rect", { width: 6, height: 6, fill: NO_DATA }, p);
+    el("line", { x1: 0, y1: 0, x2: 0, y2: 6, stroke: "#3a3a3a", "stroke-width": 3 }, p);
+    return d;
+  }
+
   // ---- Main render ----------------------------------------------------------
-  function render() {
+  /** Redraw everything. push=true when the center gene changed (adds a Back-button entry). */
+  function render(push) {
     selectDataset(state.dataset);
     hideTip(); // nodes under the pointer are about to be replaced
-    writeHash();
+    writeHash(push === true);
     const view = refView();
     const rep = view.rep;
+    const center = rep.genes[view.cols[HALF]];
     document.getElementById("org-name").textContent = ref.display_name;
     document.getElementById("replicon-name").textContent = ref.replicons.length > 1 ? "(" + rep.name + ")" : "";
+    document.getElementById("center-status").innerHTML = "Centered on <b>" + esc(center.id) + "</b>" +
+      (center.name ? " <i>" + esc(center.name) + "</i>" : "") + " &middot; gene " + (state.center + 1).toLocaleString() +
+      " of " + rep.genes.length.toLocaleString() + (ref.replicons.length > 1 ? " on " + esc(rep.name) : "");
+    const linear = rep.topology === "linear";
+    document.querySelectorAll("#nav button").forEach(function (b) {
+      const s = parseInt(b.dataset.step, 10);
+      b.disabled = linear && (s < 0 ? state.center === 0 : state.center === rep.genes.length - 1);
+    });
+    const ob = document.getElementById("options-btn"), nc = changedOptions();
+    ob.textContent = "Display options" + (nc ? " (" + nc + " changed)" : "");
 
     const svg = document.getElementById("main");
     svg.innerHTML = "";
-    const triH = (N + 1) * DIAMOND_HH; // includes the self-correlation row along the base
-    const triTop = 6, base = triTop + triH;
+    defs(svg);
+    const triTop = 8;
+    // The triangle is cut along the middle of the self-correlation row, as in the original:
+    // each gene's diagonal ends in the upper half of its own (r = 1) diamond.
+    const selfY = triTop + N * DIAMOND_HH, base = selfY + DIAMOND_HH;
 
     // Operon tracks: which go above and which below the gene row.
     const tracks = D.operon_sets.filter(function (s) { return state.ops.has(s.key); }).map(function (s) { return trackLayout(s, view); });
@@ -481,18 +577,23 @@
       if (state.tracks === "above" || (state.tracks === "split" && k % 2 === 1)) above.push(t); else below.push(t);
     });
     const aboveH = above.reduce(function (h, t) { return h + t.height + TRACK_GAP; }, 0);
-    const geneY = base + 6 + aboveH + LANE_H;
-    const belowStart = geneY + GENE_H + LANE_H;
+    const geneY = selfY + 8 + aboveH + LANE_H;
+    const belowStart = geneY + GENE_H + NAME_H + LANE_H;
     const belowH = below.reduce(function (h, t) { return h + t.height + TRACK_GAP; }, 0);
     const totalH = belowStart + belowH + 8;
-    svg.setAttribute("width", WIDTH);
-    svg.setAttribute("height", totalH);
+    svg.removeAttribute("width"); svg.removeAttribute("height");
+    svg.setAttribute("viewBox", "0 0 " + WIDTH + " " + totalH);
 
-    // Correlation triangle on a black ground.
-    el("rect", { x: X0, y: triTop - 4, width: N * PITCH, height: triH + 8, fill: "#000" }, svg);
-    const tri = el("g", {}, svg);
+    // Correlation triangle on a black ground, clipped at the self-correlation diamonds' centers.
+    el("rect", { x: X0, y: triTop - 4, width: N * PITCH, height: selfY - triTop + 4, fill: "#000" }, svg);
+    const clip = el("clipPath", { id: "tri-clip" }, svg.querySelector("defs"));
+    el("rect", { x: X0, y: triTop - 4, width: N * PITCH, height: selfY - triTop + 4 }, clip);
+    drawKey(svg, triTop, selfY);
+    const tri = el("g", { "clip-path": "url(#tri-clip)" }, svg);
     const guides = el("g", { "pointer-events": "none" }, svg);
     geneNodes = [];
+    diamonds = new Map();
+    if (!/^\d+,\d+$/.test(focusKey)) focusKey = HALF + "," + (HALF + 1);
     for (let a = 0; a < N; a++) {
       for (let b = a; b < N; b++) {
         const ia = view.cols[a], ib = view.cols[b];
@@ -500,30 +601,45 @@
         const d = b - a, r = d === 0 ? selfCorr(rep, ia) : corr(rep, ia, d);
         const cx = (centerX(a) + centerX(b)) / 2, cy = base - (d + 1) * DIAMOND_HH;
         const hw = PITCH / 2;
+        const ga = rep.genes[ia], gb = rep.genes[ib];
+        const label = d === 0 ? ga.id + " with itself" : ga.id + " and " + gb.id + ", r = " + (r === null ? "no data" : r.toFixed(2));
         const p = el("path", {
           d: "M" + cx + "," + (cy - DIAMOND_HH) + "L" + (cx + hw) + "," + cy + "L" + cx + "," + (cy + DIAMOND_HH) + "L" + (cx - hw) + "," + cy + "Z",
-          fill: rampColor(r), class: "diamond",
+          fill: diamondFill(r), class: "diamond", tabindex: a + "," + b === focusKey ? "0" : "-1",
+          role: "button", "aria-label": label,
         }, tri);
-        const ga = rep.genes[ia], gb = rep.genes[ib];
+        diamonds.set(a + "," + b, p);
+        p.addEventListener("focus", function () { focusKey = a + "," + b; });
         hover(p, function () {
-          if (d === 0) return "<b>" + esc(ga.id) + "</b> with itself" + (r === null ? ": no expression data" : "");
-          return "<b>" + esc(ga.id) + "</b> &times; <b>" + esc(gb.id) + "</b><br>Pearson r = " +
-            (r === null ? "no data" : r.toFixed(3)) + " <span class='dim'>(" + esc(corrSet.name) + ")</span>" +
-            (corrSet.scatter ? "<br><span class='dim'>click for scatter plot</span>" : "");
+          if (d === 0) return "<b>" + esc(ga.id) + "</b> with itself" + (r === null ? ": no expression data" : " (r = 1)");
+          let ctx = d + " gene" + (d > 1 ? "s" : "") + " apart, " + (ga.strand === gb.strand ? "same" : "opposite") + " strand";
+          if (d === 1) {
+            const gap = gb.start - ga.end - 1;
+            ctx += gap > -100000 ? (gap >= 0 ? ", " + gap.toLocaleString() + " bp apart" : ", overlapping by " + (-gap) + " bp") : "";
+          }
+          return "<b>" + esc(ga.id) + "</b>" + (ga.name ? " " + esc(ga.name) : "") + " &times; <b>" + esc(gb.id) + "</b>" +
+            (gb.name ? " " + esc(gb.name) : "") + "<br>Pearson r = " + (r === null ? "no data" : "<b>" + r.toFixed(3) + "</b>") +
+            " <span class='dim'>(" + esc(corrSet.name) + ")</span><br><span class='dim'>" + ctx + "</span>" +
+            (corrSet.scatter && r !== null ? "<br><span class='dim'>click (or Enter) for the per-sample scatter plot</span>" : "");
         }, function () {
           highlightGenes(view, [ga.id, gb.id], true);
           [a, b].forEach(function (c) {
             // Follow the diagonal through diamond centers to the gene's self-correlation
             // diamond, then drop straight down into the gene, so the line stays in its column.
-            const gx = centerX(c), selfY = base - DIAMOND_HH;
+            const gx = centerX(c);
             const pts = cx + "," + cy + " " + gx + "," + selfY + " " + gx + "," + geneY;
             el("polyline", { points: pts, fill: "none", stroke: "#333", "stroke-width": 2.4 }, guides); // visible on white
             el("polyline", { points: pts, fill: "none", stroke: "#fff", "stroke-width": 1.2, "stroke-dasharray": "3,2" }, guides);
           });
         }, function () { highlightGenes(view, [ga.id, gb.id], false); guides.innerHTML = ""; });
-        if (d > 0) p.addEventListener("click", function () { openScatter(ga, gb, r); });
+        if (d > 0) p.addEventListener("click", function () { openScatter(ga, gb, r, p); });
       }
     }
+
+    // "You are here": a light band behind the center gene.
+    el("rect", { x: tileX(HALF) - 5, y: geneY - 5, width: TILE_W + 10, height: GENE_H + NAME_H + 6, rx: 3, fill: "#e3ebf7" }, svg);
+    const rl = el("text", { x: X0 - 8, y: geneY + GENE_H / 2 + 4, "text-anchor": "end", class: "reflabel" }, svg);
+    rl.textContent = "reference";
 
     // Tracks above (nearest the gene row first), then the gene row with its site lanes, then tracks below.
     let y = geneY - LANE_H;
@@ -531,14 +647,39 @@
     view.cols.forEach(function (i, c) {
       if (i === null) return;
       const g = rep.genes[i];
-      const node = drawGene(svg, g, c, geneY, GENE_PALETTE[c % GENE_PALETTE.length], g.strand === "+", "gene");
+      const node = drawGene(svg, g, c, geneY, GENE_PALETTE[c % GENE_PALETTE.length], g.strand === "+", "gene" + (c === HALF ? " center" : ""));
+      node.setAttribute("tabindex", "0");
+      node.setAttribute("role", "button");
+      node.setAttribute("aria-label", g.id + (g.name ? " " + g.name : "") + ", " + (g.product || "") + ", " +
+        (g.strand === "+" ? "forward" : "reverse") + " strand" + (c === HALF ? ", center gene" : ". Press Enter to center on it"));
+      if (c === HALF) node.setAttribute("aria-current", "true");
       geneNodes[c] = node;
-      hover(node, function () { return geneHtml(g, c === HALF ? "<br><i>center gene</i>" : "<br><span class='dim'>click to center</span>"); });
-      node.addEventListener("click", function () { state.center = i; render(); });
+      if (g.name && g.name !== g.id) {
+        const nm = el("text", { x: centerX(c), y: geneY + GENE_H + 9, "text-anchor": "middle", class: "genename" }, svg);
+        nm.textContent = g.name.length > 11 ? g.name.slice(0, 10) + "…" : g.name;
+      }
+      hover(node, function () {
+        const nOrth = (cmpByRef.get(g.id) || []).length;
+        return geneHtml(g, "<br><span class='dim'>" + (nOrth ? "orthologs outlined in " + nOrth + " of " + D.comparisons.length + " related genomes" : "no ortholog in the related genomes shown") +
+          "</span>" + (c === HALF ? "<br><i>center gene</i>" : "<br><span class='dim'>click to center</span>"));
+      }, function () { highlightGenes(view, [g.id], true); }, function () { highlightGenes(view, [g.id], false); });
+      node.addEventListener("click", function () { if (c !== HALF) { state.center = i; render(true); } });
     });
+    // Circular replicons: mark where the view crosses the origin.
+    if (!linear) {
+      for (let c = 0; c + 1 < N; c++) {
+        const i = view.cols[c], j = view.cols[c + 1];
+        if (i !== null && j !== null && j < i) {
+          const x = X0 + (c + 1) * PITCH;
+          el("line", { x1: x, x2: x, y1: geneY - 8, y2: geneY + GENE_H + 8, stroke: "#777", "stroke-dasharray": "3,2" }, svg);
+          const t = el("text", { x: x, y: geneY - 10, "text-anchor": "middle", "font-size": 9, fill: "#555" }, svg);
+          t.textContent = "origin";
+        }
+      }
+    }
     y = belowStart;
     below.forEach(function (t) { drawTrack(svg, t, y + TRACK_GAP, false, view); y += t.height + TRACK_GAP; });
-    drawSites(svg, visibleSites(view), geneY, geneY + GENE_H);
+    drawSites(svg, visibleSites(view), geneY, geneY + GENE_H + NAME_H);
 
     renderComparisons(view);
   }
@@ -567,17 +708,31 @@
     return null;
   }
 
+  function sharedPrefix(ids) {
+    // The locus-tag prefix most genes in a row share (MSMEG_, MAV_...), shown once in the row label.
+    const count = new Map();
+    ids.forEach(function (id) { const m = /^[A-Za-z]+_/.exec(id); if (m) count.set(m[0], (count.get(m[0]) || 0) + 1); });
+    let best = null, n = 0;
+    count.forEach(function (v, k) { if (v > n) { best = k; n = v; } });
+    const tooLong = ids.some(function (id) { return id.length * 5.8 > TILE_W - ARROW - 4; });
+    return best && n >= ids.length / 2 && tooLong ? best : null;
+  }
+
   function renderComparisons(view) {
     const svg = document.getElementById("cmp");
     svg.innerHTML = "";
-    const ROW_H = 58;
-    svg.setAttribute("width", WIDTH);
-    svg.setAttribute("height", D.comparisons.length * ROW_H + 6);
+    cmpByRef.clear();
+    const ROW_H = 54;
+    const H = D.comparisons.length * ROW_H + 6;
+    svg.removeAttribute("width"); svg.removeAttribute("height");
+    svg.setAttribute("viewBox", "0 0 " + WIDTH + " " + H);
+    el("rect", { x: tileX(HALF) - 5, y: 0, width: TILE_W + 10, height: H, rx: 3, fill: "#eef3fa" }, svg); // center column
     const refCenter = view.rep.genes[view.cols[HALF]];
     D.comparisons.forEach(function (c, k) {
       const y = 6 + k * ROW_H;
       const notes = [];
       const anchorCol = chooseAnchor(c, view);
+      let prefix = null;
       if (anchorCol === null) {
         el("line", { x1: X0, x2: X0 + N * PITCH, y1: y + GENE_H / 2, y2: y + GENE_H / 2, stroke: "#999", "stroke-width": 2 }, svg);
         notes.push("no ortholog anchor in this region");
@@ -589,8 +744,9 @@
         const reverse = state.flip && anchorGene.strand !== refAnchor.strand;
         const cols = neighborhood(rep, hit.idx, anchorCol, reverse);
         if (anchorCol !== HALF) notes.push("anchored on " + refAnchor.id + " (no ortholog of " + refCenter.id + ")");
-        if (reverse) notes.push("reversed to match reference orientation");
+        if (reverse) notes.push("⇄ order reversed to match the reference");
         if (c.replicons.length > 1) notes.push(rep.name);
+        prefix = sharedPrefix(cols.filter(function (i) { return i !== null; }).map(function (i) { return rep.genes[i].id; }));
         cols.forEach(function (i, col) {
           if (i === null) return;
           const g = rep.genes[i];
@@ -598,18 +754,25 @@
           const refCol = refId === undefined ? undefined : view.colOf.get(refId);
           const fill = refCol === undefined ? NO_ORTHOLOG : GENE_PALETTE[refCol % GENE_PALETTE.length];
           const forward = (g.strand === "+") !== reverse;
-          const node = drawGene(svg, g, col, y, fill, forward, "cmp-gene");
+          const label = prefix && g.id.indexOf(prefix) === 0 ? g.id.slice(prefix.length) : g.id;
+          const node = drawGene(svg, g, col, y, fill, forward, "cmp-gene", label);
+          if (refCol !== undefined) {
+            if (!cmpByRef.has(refId)) cmpByRef.set(refId, []);
+            cmpByRef.get(refId).push(node);
+          }
           if (col === anchorCol && anchorCol !== HALF) {
             el("rect", { x: tileX(col) - 2, y: y - 3, width: TILE_W + 4, height: GENE_H + 6, fill: "none",
-              stroke: "#c0392b", "stroke-width": 1.5, "stroke-dasharray": "4,2" }, svg);
+              stroke: "#555", "stroke-width": 1.5, "stroke-dasharray": "4,2" }, svg);
           }
           hover(node, function () {
             return geneHtml(g, refId !== undefined ? "<br>ortholog of <b>" + esc(refId) + "</b>" : "<br><span class='dim'>no ortholog among reference genes in view</span>");
-          });
+          }, function () { if (refCol !== undefined) highlightGenes(view, [refId], true); },
+          function () { if (refCol !== undefined) highlightGenes(view, [refId], false); });
         });
       }
-      const label = el("text", { x: X0 + (N * PITCH) / 2, y: y + GENE_H + 16, "text-anchor": "middle", class: "rowname" }, svg);
+      const label = el("text", { x: X0 + (N * PITCH) / 2, y: y + GENE_H + 15, "text-anchor": "middle", class: "rowname" }, svg);
       label.textContent = c.display_name;
+      if (prefix) notes.push("locus tags shown without “" + prefix + "”");
       if (notes.length) {
         const t = el("tspan", { class: "rownote" }, label);
         t.textContent = "  (" + notes.join("; ") + ")";
@@ -617,60 +780,57 @@
     });
   }
 
-  // ---- Header: color scale and legend ----------------------------------------
-  function renderScale() {
-    const svg = document.getElementById("scale");
-    svg.innerHTML = "";
-    const x = 14, w = 330, h = 10;
-    const steps = 80;
+  // ---- Color key and mini legend, drawn in the triangle's empty upper corners -
+  function drawKey(svg, top, bottom) {
+    const x = X0 + 30, w = 220, h = 10, y = top + 22;
+    const cap = el("text", { x: x, y: y - 6, fill: "#fff", "font-size": 11, "font-weight": "bold" }, svg);
+    cap.textContent = "Pearson r";
+    const n = corrSet.samples ? ", " + corrSet.samples.toLocaleString() + " samples" : "";
+    const sub = el("tspan", { fill: "#bbb", "font-weight": "normal", "font-size": 10 }, cap);
+    sub.textContent = "  " + (corrSet.name || "") + n;
+    const dom = rampDomain(), steps = 88;
     for (let s = 0; s < steps; s++) {
-      const r = CMIN + (s + 0.5) / steps * (CMAX - CMIN);
-      el("rect", { x: x + s * w / steps, y: 2, width: w / steps + 0.5, height: h, fill: rampColor(r) }, svg);
+      const r = dom[0] + (s + 0.5) / steps * (dom[1] - dom[0]);
+      el("rect", { x: x + s * w / steps, y: y, width: w / steps + 0.5, height: h, fill: rampColor(r) }, svg);
     }
-    const ticks = [];
-    for (let v = Math.ceil(CMIN * 5) / 5; v <= CMAX + 1e-9; v += 0.2) ticks.push(Math.round(v * 10) / 10);
-    ticks.forEach(function (v) {
-      const tx = x + (v - CMIN) / (CMAX - CMIN) * w;
-      el("line", { x1: tx, x2: tx, y1: 12, y2: 15, stroke: "#666" }, svg);
-      const t = el("text", { x: tx, y: 25, "text-anchor": "middle", "font-size": 9, fill: "#444" }, svg);
-      t.textContent = v;
+    const xr = function (v) { return x + (v - dom[0]) / (dom[1] - dom[0]) * w; };
+    for (let v = Math.ceil(dom[0] * 5 - 1e-9) / 5; v <= dom[1] + 1e-9; v += 0.2) {
+      el("line", { x1: xr(v), x2: xr(v), y1: y + h, y2: y + h + 3, stroke: "#bbb" }, svg);
+    }
+    const labels = [[dom[0], (dom[0] > -1 ? "≤ " : "") + String(dom[0]).replace("-", "−")], [0, "0"], [0.5, "0.5"], [dom[1], String(dom[1])]];
+    labels.forEach(function (l) {
+      const t = el("text", { x: xr(l[0]), y: y + h + 14, "text-anchor": "middle", "font-size": 10, fill: "#fff" }, svg);
+      t.textContent = l[1];
     });
-    el("rect", { x: 360, y: 2, width: 14, height: h, fill: NO_DATA }, svg);
-    const nd = el("text", { x: 378, y: 11, "font-size": 9, fill: "#444" }, svg);
-    nd.textContent = "no data";
-  }
+    // r = 0 notch: no relationship.
+    el("rect", { x: xr(0) - 1.5, y: y - 3, width: 3, height: h + 6, fill: "#fff", stroke: "#000", "stroke-width": 0.8 }, svg);
+    el("rect", { x: x, y: y + h + 22, width: 16, height: 10, fill: "url(#nodata)" }, svg);
+    const nd = el("text", { x: x + 22, y: y + h + 31, "font-size": 10, fill: "#fff" }, svg);
+    nd.textContent = "no expression data";
 
-  function renderLegend() {
-    // A miniature of the display: five genes, the triangle, one diamond traced back to its two genes.
-    const svg = document.getElementById("legend");
-    svg.innerHTML = "";
-    const n = 5, p = 32, x0 = 30, hh = 9, base = 70;
-    el("rect", { x: x0, y: base - n * hh - 3, width: n * p, height: n * hh + 6, fill: "#000" }, svg);
+    // Mini legend: five genes, the triangle, one diamond traced back to its two genes.
+    const m = 5, p = 30, hh = 8, x0 = X0 + N * PITCH - m * p - 16, mb = top + 8 + m * hh + 6;
     const demo = [[0.9, 0.7, 0.2, -0.2], [0.8, 0.3, 0], [0.4, 0.1], [0.95]];
-    for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
-      const cx = x0 + (a + b + 1) * p / 2, cy = base - (b - a) * hh;
+    for (let a = 0; a < m; a++) for (let b = a + 1; b < m; b++) {
+      const cx = x0 + (a + b + 1) * p / 2, cy = mb - (b - a) * hh;
       el("path", { d: "M" + cx + "," + (cy - hh) + "l" + p / 2 + "," + hh + "l" + -p / 2 + "," + hh + "l" + -p / 2 + "," + -hh + "z",
         fill: rampColor(demo[a][b - a - 1]), stroke: a === 0 && b === 3 ? "#fff" : "none", "stroke-width": 1.5 }, svg);
     }
-    const cx = x0 + 2 * p, cy = base - 3 * hh;
+    const cx = x0 + 2 * p, cy = mb - 3 * hh;
     [0, 3].forEach(function (c) {
       const gx = x0 + c * p + p / 2;
-      el("polyline", { points: cx + "," + cy + " " + gx + "," + base + " " + gx + "," + (base + 8),
-        fill: "none", stroke: "#fff", "stroke-dasharray": "2,2" }, svg);
+      el("polyline", { points: cx + "," + cy + " " + gx + "," + mb + " " + gx + "," + (mb + 8), fill: "none", stroke: "#fff", "stroke-dasharray": "2,2" }, svg);
     });
-    for (let c = 0; c < n; c++) {
-      el("rect", { x: x0 + c * p + 2, y: base + 8, width: p - 4, height: 9, fill: GENE_PALETTE[c], stroke: "#333", "stroke-width": 0.6 }, svg);
+    for (let c = 0; c < m; c++) {
+      el("rect", { x: x0 + c * p + 2, y: mb + 8, width: p - 4, height: 8, fill: GENE_PALETTE[c], stroke: "#333", "stroke-width": 0.6 }, svg);
     }
-    el("rect", { x: x0 + 2, y: base + 21, width: 2 * p - 4, height: 4, fill: OPERON_PALETTE[3] }, svg);
-    el("rect", { x: x0 + 2 * p + 2, y: base + 21, width: 3 * p - 4, height: 4, fill: OPERON_PALETTE[0] }, svg);
-    const lines = ["diamond = correlation of the two", "genes at the ends of its diagonals;", "colored bars = predicted operons"];
-    lines.forEach(function (s, k) {
-      const t = el("text", { x: x0 + n * p / 2, y: base + 40 + k * 12, "text-anchor": "middle", "font-size": 9, fill: "#666" }, svg);
+    ["diamond = r of the two genes", "at the ends of its diagonals"].forEach(function (s, k) {
+      const t = el("text", { x: x0 + m * p / 2, y: mb + 30 + k * 12, "text-anchor": "middle", "font-size": 10, fill: "#ddd" }, svg);
       t.textContent = s;
     });
   }
 
-  // ---- Options and About panels ---------------------------------------------
+  // ---- Options and About pop-overs --------------------------------------------
   function checkbox(parent, label, checked, onChange) {
     const l = document.createElement("label");
     const i = document.createElement("input");
@@ -696,7 +856,7 @@
       op.value = o[0]; op.textContent = o[1]; op.selected = o[0] === value;
       s.appendChild(op);
     });
-    s.addEventListener("change", function () { onChange(s.value); renderScale(); renderLegend(); render(); });
+    s.addEventListener("change", function () { onChange(s.value); render(); });
     l.appendChild(s); parent.appendChild(l);
   }
   function setToggle(set, key) { return function (on) { if (on) set.add(key); else set.delete(key); }; }
@@ -704,58 +864,82 @@
   function renderOptions() {
     const body = document.getElementById("options-body");
     body.innerHTML = "";
-    const ops = fieldset(body, "Operon predictions");
-    D.operon_sets.forEach(function (s) {
-      checkbox(ops, s.name + (s.kind === "builtin" ? " (heuristic)" : ""), state.ops.has(s.key), setToggle(state.ops, s.key));
-    });
-    select(ops, "Tracks", [["split", "split above and below"], ["below", "all below genes"], ["above", "all above genes"]],
-      state.tracks, function (v) { state.tracks = v; });
-
-    const sites = fieldset(body, "Transcript sites");
-    D.site_sets.forEach(function (s) { checkbox(sites, s.name, state.sites.has(s.key), setToggle(state.sites, s.key)); });
-    checkbox(sites, "Start sites", state.starts, function (v) { state.starts = v; });
-    checkbox(sites, "Mapped 3' ends", state.ends, function (v) { state.ends = v; });
-    checkbox(sites, "Antisense sites", state.antisense, function (v) { state.antisense = v; });
-    if (siteConditions.size) {
-      const conds = fieldset(body, "Site conditions");
-      Array.from(siteConditions).sort().forEach(function (c) { checkbox(conds, c, state.conds.has(c), setToggle(state.conds, c)); });
-    }
     const other = fieldset(body, "Display");
     if (D.correlations.datasets.length > 1) {
       select(other, "Expression data", D.correlations.datasets.map(function (d) {
         return [d.key, d.name + (d.samples ? " (" + d.samples + " samples)" : "")];
       }), state.dataset || D.correlations.default, function (v) { state.dataset = v; });
     }
-    checkbox(other, "Reverse comparison rows to match reference orientation", state.flip, function (v) { state.flip = v; });
-    select(other, "Color scale", [["original", "original (rainbow)"], ["viridis", "color-blind safe (viridis)"]],
+    select(other, "Color scale", [["original", "original (rainbow)"], ["diverging", "color-blind safe (blue–white–red)"]],
       state.ramp, function (v) { state.ramp = v; });
+    checkbox(other, "Reverse comparison rows to match reference orientation", state.flip, function (v) { state.flip = v; });
+    if (D.operon_sets.length) {
+      const ops = fieldset(body, "Operon predictions");
+      D.operon_sets.forEach(function (s) {
+        checkbox(ops, s.name + (s.kind === "builtin" ? " (heuristic)" : ""), state.ops.has(s.key), setToggle(state.ops, s.key));
+      });
+      select(ops, "Tracks", [["split", "split above and below"], ["below", "all below genes"], ["above", "all above genes"]],
+        state.tracks, function (v) { state.tracks = v; });
+    }
+    if (D.site_sets.length) {
+      const sites = fieldset(body, "Transcript sites");
+      D.site_sets.forEach(function (s) { checkbox(sites, s.name, state.sites.has(s.key), setToggle(state.sites, s.key)); });
+      checkbox(sites, "Start sites", state.starts, function (v) { state.starts = v; });
+      checkbox(sites, "Mapped 3' ends", state.ends, function (v) { state.ends = v; });
+      checkbox(sites, "Antisense sites", state.antisense, function (v) { state.antisense = v; });
+    }
+    if (siteConditions.size) {
+      const conds = fieldset(body, "Site conditions");
+      Array.from(siteConditions).sort().forEach(function (c) { checkbox(conds, c, state.conds.has(c), setToggle(state.conds, c)); });
+    }
+    const act = document.createElement("div");
+    act.className = "row-actions";
+    const reset = document.createElement("button");
+    reset.type = "button"; reset.className = "btn outline small"; reset.textContent = "Reset display options";
+    reset.addEventListener("click", function () {
+      const keep = { rep: state.rep, center: state.center };
+      Object.assign(state, defaults(), keep);
+      renderOptions(); render();
+    });
+    act.appendChild(reset); body.appendChild(act);
   }
 
   function renderAbout() {
     const body = document.getElementById("about-body");
     const list = function (items) { return "<ul>" + items.map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("") + "</ul>"; };
+    const kbd = function (k) { return "<kbd>" + esc(k) + "</kbd>"; };
     body.innerHTML =
-      "<p>Built " + esc(meta.built) + " with Operon Correlation Browser " + esc(meta.tool_version) + ".</p>" +
       list(meta.summary || []) +
-      "<b>Correlation data</b>" + list(D.correlations.datasets.map(function (d) { return d.name + ": " + (d.source || ""); })) +
-      "<b>Operon predictions</b>" + list(D.operon_sets.map(function (s) { return s.name + ": " + (s.source || ""); })) +
-      "<b>Transcript sites</b>" + list(D.site_sets.map(function (s) { return s.name + ": " + (s.source || "") + " (coordinates on " + (s.genome_version || "?") + ")"; })) +
-      "<b>Input files</b>" + list(meta.inputs || []) +
-      "<b>Citations</b>" + list(meta.citations || []);
+      "<h3>Reading the picture</h3><p>Each diamond is the Pearson correlation of the two genes at the ends of its diagonals. " +
+      "Diamonds next to the gene row are neighbors; those higher up are further apart. Below, each related genome is " +
+      "shown around the ortholog of the center gene: a tile in the same color as a reference gene is its ortholog, " +
+      "and black means no ortholog among the genes in view.</p>" +
+      "<h3>Keyboard</h3><ul><li>" + kbd("[") + " " + kbd("]") + " back or forward 1 gene; " + kbd("{") + " " + kbd("}") +
+      " 10 genes</li><li>" + kbd("/") + " find a gene; " + kbd("c") + " go to the triangle</li>" +
+      "<li>In the triangle: arrow keys move between diamonds, " + kbd("Enter") + " opens the scatter plot, " + kbd("Home") +
+      " returns to the center gene</li><li>" + kbd("Esc") + " closes a dialog or panel</li></ul>" +
+      "<h3>Correlation data</h3>" + list(D.correlations.datasets.map(function (d) { return d.name + ": " + (d.source || ""); })) +
+      (D.operon_sets.length ? "<h3>Operon predictions</h3>" + list(D.operon_sets.map(function (s) { return s.name + ": " + (s.source || ""); })) : "") +
+      (D.site_sets.length ? "<h3>Transcript sites</h3>" + list(D.site_sets.map(function (s) { return s.name + ": " + (s.source || "") + " (coordinates on " + (s.genome_version || "?") + ")"; })) : "") +
+      ((meta.citations || []).length ? "<h3>Citations</h3>" + list(meta.citations) : "") +
+      "<details><summary>Build details and input files</summary><p>Built " + esc(meta.built) +
+      " with Operon Correlation Browser " + esc(meta.tool_version) + ".</p>" + list(meta.inputs || []) + "</details>";
   }
 
+  function popover(btnId, panelId) {
+    const btn = document.getElementById(btnId), panel = document.getElementById(panelId);
+    const set = function (open) { panel.hidden = !open; btn.setAttribute("aria-expanded", open ? "true" : "false"); };
+    btn.addEventListener("click", function (e) { e.stopPropagation(); closePopovers(panelId); set(panel.hidden); });
+    panel.addEventListener("click", function (e) { e.stopPropagation(); });
+    return { close: function () { set(false); }, id: panelId, btn: btn, panel: panel };
+  }
+  const popovers = [popover("options-btn", "options"), popover("about-btn", "about")];
+  function closePopovers(except) { popovers.forEach(function (p) { if (p.id !== except) p.close(); }); }
+  document.addEventListener("click", function () { closePopovers(null); });
 
   // ---- Scatter plot of two genes across samples -------------------------------
   // Per-sample values are loaded on demand from expr/<dataset>/ (script files, so this
   // also works from file://): samples.js once, then one chunk file per 100 genes.
-  const CATEGORY_COLORS = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b",
-    "#e377c2", "#17becf", "#bcbd22", "#393b79", "#e7ba52", "#637939", "#ad494a", "#6b6ecf"];
-  const GREY_CATEGORY = /^(other|uncategorized|all samples)/i;
-  function categoryColors(names) {
-    // Grey is reserved for catch-all categories so it never stands for a real condition.
-    let j = 0;
-    return names.map(function (n) { return GREY_CATEGORY.test(n) ? "#9a9a9a" : CATEGORY_COLORS[j++ % CATEGORY_COLORS.length]; });
-  }
   const exprStore = {};   // dataset -> {samples, chunks: {idx: Int8Array}, waiting: {}}
   function store(ds) { return exprStore[ds] || (exprStore[ds] = { samples: null, chunks: {}, waiting: {} }); }
   function loadScript(src, key, ds, cb) {
@@ -810,16 +994,36 @@
     return sxx > 0 && syy > 0 ? sxy / Math.sqrt(sxx * syy) : null;
   }
 
-  function openScatter(ga, gb, r) {
+
+  // Category colors: grey is reserved for catch-all categories so it never stands for a real condition.
+  const CATEGORY_COLORS = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b",
+    "#e377c2", "#17becf", "#bcbd22", "#393b79", "#e7ba52", "#637939", "#ad494a", "#6b6ecf"];
+  const GREY_CATEGORY = /^(other|uncategorized|all samples)/i;
+  function categoryColors(names) {
+    let j = 0;
+    return names.map(function (n) { return GREY_CATEGORY.test(n) ? "#8a8a8a" : CATEGORY_COLORS[j++ % CATEGORY_COLORS.length]; });
+  }
+  function fisherCI(r, n) {
+    if (r === null || n <= 3) return null;
+    const z = Math.atanh(Math.max(-0.999999, Math.min(0.999999, r))), se = 1 / Math.sqrt(n - 3);
+    return [Math.tanh(z - 1.96 * se), Math.tanh(z + 1.96 * se)];
+  }
+
+  const dlg = document.getElementById("scatter");
+  let opener = null;
+  function openScatter(ga, gb, r, from) {
     const set = corrSet;
     if (!set.scatter) return;
-    const panel = document.getElementById("scatter");
+    opener = from || document.activeElement;
     const body = document.getElementById("scatter-body");
-    document.getElementById("scatter-title").innerHTML = "<b>" + esc(ga.id) + "</b>" + (ga.name ? " (" + esc(ga.name) + ")" : "") +
-      " vs <b>" + esc(gb.id) + "</b>" + (gb.name ? " (" + esc(gb.name) + ")" : "") +
-      " &nbsp; <span class='dim'>Pearson r = " + (r === null ? "no data" : r.toFixed(3)) + ", " + esc(set.name) + "</span>";
+    document.getElementById("scatter-title").innerHTML = "<b>" + esc(ga.id) + "</b>" + (ga.name ? " <i>" + esc(ga.name) + "</i>" : "") +
+      " vs <b>" + esc(gb.id) + "</b>" + (gb.name ? " <i>" + esc(gb.name) + "</i>" : "") +
+      " &nbsp; <span class='dim'>Pearson r = " + (r === null ? "no data" : r.toFixed(3)) + " across " + esc(set.name) + "</span>";
     body.innerHTML = "<p class='dim'>Loading expression values&hellip;</p>";
-    panel.hidden = false;
+    hideTip();
+    dlg.appendChild(tip); // the dialog sits in the top layer; the tooltip must live inside it
+    if (!dlg.open) dlg.showModal();
+    document.getElementById("scatter-close").focus();
     let x = null, y = null, pending = 3, failed = null;
     const step = function (err) { if (err) failed = err; if (--pending === 0) drawScatter(set, ga, gb, x, y, failed); };
     samplesMeta(set, step);
@@ -835,47 +1039,65 @@
       return;
     }
     body.innerHTML = "";
-    const hidden = new Set();
+    const selected = new Set();
     const colors = categoryColors(meta.categories);
-    const W = 440, H = 440, M = 46;
+    const W = 460, H = 460, M = 50;
     const ok = function (i) { return !isNaN(x[i]) && !isNaN(y[i]); };
-    let lo = Infinity, hi = -Infinity;
-    for (let i = 0; i < x.length; i++) if (ok(i)) { lo = Math.min(lo, x[i], y[i]); hi = Math.max(hi, x[i], y[i]); }
+    let lo = Infinity, hi = -Infinity, nOk = 0;
+    for (let i = 0; i < x.length; i++) if (ok(i)) { nOk++; lo = Math.min(lo, x[i], y[i]); hi = Math.max(hi, x[i], y[i]); }
     const pad = (hi - lo) * 0.04 || 1; lo -= pad; hi += pad;
     const sx = function (v) { return M + (v - lo) / (hi - lo) * (W - M - 10); };
     const sy = function (v) { return H - M - (v - lo) / (hi - lo) * (H - M - 10); };
     const wrap = document.createElement("div"); wrap.className = "scatter-wrap"; body.appendChild(wrap);
-    const svg = el("svg", { width: W, height: H, class: "scatter-svg" });
+    const svg = el("svg", { width: W, height: H, class: "scatter-svg", role: "img" });
     wrap.appendChild(svg);
     const legend = document.createElement("div"); legend.className = "scatter-legend"; wrap.appendChild(legend);
-    const note = document.createElement("p"); note.className = "dim scatter-note"; body.appendChild(note);
+    const note = document.createElement("p"); note.className = "scatter-note"; body.appendChild(note);
+    const rAll = pearson(x, y, ok);
+    svg.setAttribute("aria-label", "Scatter plot of " + ga.id + " against " + gb.id + " across " + nOk + " samples, r = " + (rAll === null ? "n/a" : rAll.toFixed(2)));
+
+    // Rows: one per category, largest first; small categories are drawn last so they stay visible.
+    const rows = meta.categories.map(function (name, k) {
+      const inCat = function (i) { return ok(i) && meta.category[i] === k; };
+      let n = 0; for (let i = 0; i < x.length; i++) if (inCat(i)) n++;
+      const r = pearson(x, y, inCat);
+      return { k: k, name: name, n: n, r: r, ci: fisherCI(r, n) };
+    }).filter(function (row) { return row.n > 0; }).sort(function (a, b) { return b.n - a.n; });
+    const drawOrder = rows.map(function (row) { return row.k; });
 
     function draw() {
       svg.innerHTML = "";
-      // axes and ticks (same scale on both axes, so the diagonal means equal change)
-      el("line", { x1: M, y1: H - M, x2: W - 10, y2: H - M, stroke: "#999" }, svg);
-      el("line", { x1: M, y1: 10, x2: M, y2: H - M, stroke: "#999" }, svg);
-      el("line", { x1: sx(lo), y1: sy(lo), x2: sx(hi), y2: sy(hi), stroke: "#ddd", "stroke-dasharray": "4,3" }, svg);
-      const step = Math.max(0.5, Math.ceil((hi - lo) / 6));
-      for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+      const tick = Math.max(1, Math.round((hi - lo) / 7));
+      for (let v = Math.ceil(lo / tick) * tick; v <= hi; v += tick) {
+        el("line", { x1: sx(v), x2: sx(v), y1: 10, y2: H - M, stroke: v === 0 ? "#bbb" : "#eee" }, svg);
+        el("line", { x1: M, x2: W - 10, y1: sy(v), y2: sy(v), stroke: v === 0 ? "#bbb" : "#eee" }, svg);
         el("text", { x: sx(v), y: H - M + 14, "text-anchor": "middle", "font-size": 10, fill: "#666" }, svg).textContent = v;
         el("text", { x: M - 6, y: sy(v) + 3, "text-anchor": "end", "font-size": 10, fill: "#666" }, svg).textContent = v;
       }
-      el("text", { x: (M + W) / 2, y: H - 10, "text-anchor": "middle", "font-size": 12 }, svg).textContent = ga.id + (ga.name ? " (" + ga.name + ")" : "");
+      el("line", { x1: M, y1: H - M, x2: W - 10, y2: H - M, stroke: "#999" }, svg);
+      el("line", { x1: M, y1: 10, x2: M, y2: H - M, stroke: "#999" }, svg);
+      el("line", { x1: sx(lo), y1: sy(lo), x2: sx(hi), y2: sy(hi), stroke: "#ccc", "stroke-dasharray": "4,3" }, svg);
+      const xl = el("text", { x: (M + W) / 2, y: H - 12, "text-anchor": "middle", "font-size": 12 }, svg);
+      xl.textContent = ga.id + (ga.name ? " " + ga.name : "") + " (z-score within GEO series)";
       const yl = el("text", { x: 14, y: (H - M) / 2, "text-anchor": "middle", "font-size": 12, transform: "rotate(-90 14 " + (H - M) / 2 + ")" }, svg);
-      yl.textContent = gb.id + (gb.name ? " (" + gb.name + ")" : "");
+      yl.textContent = gb.id + (gb.name ? " " + gb.name : "") + " (z-score within GEO series)";
       const pts = el("g", {}, svg);
-      for (let i = 0; i < x.length; i++) {
-        if (!ok(i) || hidden.has(meta.category[i])) continue;
-        const c = el("circle", { cx: sx(x[i]), cy: sy(y[i]), r: 2.6, fill: colors[meta.category[i]], "fill-opacity": 0.7 }, pts);
+      const focus = selected.size > 0;
+      const dot = function (i, k, on) {
+        const c = el("circle", { cx: sx(x[i]), cy: sy(y[i]), r: on ? (focus ? 2.8 : 2.1) : 1.8,
+          fill: on ? colors[k] : "#c4c4c4", "fill-opacity": on ? (focus ? 0.9 : 0.6) : 0.45 }, pts);
         c.dataset.i = i;
+      };
+      // Background first (unselected, grey when something is selected), then each category in draw order.
+      const byCat = new Map();
+      for (let i = 0; i < x.length; i++) if (ok(i)) {
+        const k = meta.category[i];
+        if (!byCat.has(k)) byCat.set(k, []);
+        byCat.get(k).push(i);
       }
-      const shown = function (i) { return ok(i) && !hidden.has(meta.category[i]); };
-      const rv = pearson(x, y, shown);
-      let n = 0; for (let i = 0; i < x.length; i++) if (shown(i)) n++;
-      note.textContent = "Values are as used for the correlation (" + (set.source || set.name) +
-        "). Shown: " + n + " samples, r = " + (rv === null ? "n/a" : rv.toFixed(3)) +
-        ". Click a category to hide or show it; the r in each row is within that category alone.";
+      if (focus) drawOrder.forEach(function (k) { if (!selected.has(k)) (byCat.get(k) || []).forEach(function (i) { dot(i, k, false); }); });
+      drawOrder.forEach(function (k) { if (!focus || selected.has(k)) (byCat.get(k) || []).forEach(function (i) { dot(i, k, true); }); });
+      legend.querySelectorAll(".legend-row").forEach(function (b) { b.setAttribute("aria-pressed", selected.has(+b.dataset.k) ? "true" : "false"); });
     }
     svg.addEventListener("mousemove", function (e) {
       const t = e.target;
@@ -887,64 +1109,150 @@
     });
     svg.addEventListener("mouseleave", hideTip);
 
-    // Legend: one row per category with its count and within-category r.
-    const rows = meta.categories.map(function (name, k) {
-      const inCat = function (i) { return ok(i) && meta.category[i] === k; };
-      let n = 0; for (let i = 0; i < x.length; i++) if (inCat(i)) n++;
-      return { k: k, name: name, n: n, r: pearson(x, y, inCat) };
-    }).filter(function (row) { return row.n > 0; }).sort(function (a, b) { return b.n - a.n; });
+    // Legend as a small forest plot: r with its 95% interval per condition class.
+    let fmin = 0;
+    rows.forEach(function (row) { if (row.ci) fmin = Math.min(fmin, row.ci[0]); });
+    fmin = Math.floor(fmin * 5) / 5;
+    const FW = 140, fx = function (v) { return 12 + (v - fmin) / (1 - fmin) * (FW - 18); };
     const head = document.createElement("div"); head.className = "legend-head";
-    head.innerHTML = "<span>Condition</span><span>n</span><span>r</span>";
+    const axis = el("svg", { width: FW, height: 14 });
+    [fmin, 0, 0.5, 1].filter(function (v, i, a) { return a.indexOf(v) === i; }).forEach(function (v) {
+      const t = el("text", { x: fx(v), y: 11, "text-anchor": "middle", "font-size": 9, fill: "#767676" }, axis);
+      t.textContent = v;
+    });
+    head.innerHTML = "<span></span><span>Condition class</span><span class='num'>n</span><span class='num'>r</span>";
+    head.appendChild(axis);
     legend.appendChild(head);
     rows.forEach(function (row) {
       const item = document.createElement("button");
-      item.type = "button"; item.className = "legend-row";
+      item.type = "button"; item.className = "legend-row" + (row.n < 20 ? " small-n" : "");
+      item.dataset.k = row.k;
+      item.setAttribute("aria-pressed", "false");
+      item.title = row.ci ? "r = " + row.r.toFixed(2) + ", 95% interval " + row.ci[0].toFixed(2) + " to " + row.ci[1].toFixed(2) : "too few samples";
       item.innerHTML = "<span class='sw' style='background:" + colors[row.k] + "'></span>" +
         "<span class='nm'>" + esc(row.name) + "</span><span class='num'>" + row.n + "</span><span class='num'>" +
         (row.r === null ? "&ndash;" : row.r.toFixed(2)) + "</span>";
+      const f = el("svg", { width: FW, height: 14, "aria-hidden": "true" });
+      el("line", { x1: fx(0), x2: fx(0), y1: 0, y2: 14, stroke: "#ccc" }, f);
+      if (rAll !== null) el("line", { x1: fx(rAll), x2: fx(rAll), y1: 0, y2: 14, stroke: "#999", "stroke-dasharray": "2,2" }, f);
+      if (row.ci) {
+        el("line", { x1: fx(row.ci[0]), x2: fx(row.ci[1]), y1: 7, y2: 7, stroke: "#444", "stroke-width": 1.5 }, f);
+        el("circle", { cx: fx(row.r), cy: 7, r: 3.5, fill: colors[row.k], stroke: "#333", "stroke-width": 0.8 }, f);
+      }
+      item.appendChild(f);
       item.addEventListener("click", function () {
-        if (hidden.has(row.k)) hidden.delete(row.k); else hidden.add(row.k);
-        item.classList.toggle("off", hidden.has(row.k));
+        if (selected.has(row.k)) selected.delete(row.k); else selected.add(row.k);
         draw();
       });
       legend.appendChild(item);
     });
+    const acts = document.createElement("div"); acts.className = "legend-actions";
+    const clear = document.createElement("button");
+    clear.type = "button"; clear.className = "btn outline small"; clear.textContent = "Show all classes";
+    clear.addEventListener("click", function () { selected.clear(); draw(); });
+    acts.appendChild(clear);
+    acts.appendChild(document.createTextNode("Click classes to highlight them; the rest turn grey. Bars: 95% interval; dashed line: r over all samples."));
+    legend.appendChild(acts);
+    note.textContent = nOk.toLocaleString() + " of " + meta.ids.length.toLocaleString() + " samples have values for both genes; r recomputed from the stored 8-bit values = " +
+      (rAll === null ? "n/a" : rAll.toFixed(3)) + ". Values are as used for the correlation (" + (set.source || set.name) + "). Grey rows: fewer than 20 samples, wide interval.";
     draw();
   }
-  function closeScatter() { document.getElementById("scatter").hidden = true; hideTip(); }
-  document.getElementById("scatter-close").addEventListener("click", closeScatter);
-  document.getElementById("scatter").addEventListener("click", function (e) { if (e.target.id === "scatter") closeScatter(); });
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeScatter(); });
+  dlg.addEventListener("close", function () {
+    hideTip();
+    document.body.appendChild(tip);
+    if (opener && document.contains(opener)) opener.focus();
+  });
+  document.getElementById("scatter-close").addEventListener("click", function () { dlg.close(); });
+  dlg.addEventListener("click", function (e) {
+    if (e.target !== dlg) return; // a click on the backdrop lands on the dialog element itself
+    const b = dlg.getBoundingClientRect();
+    if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) dlg.close();
+  });
 
-  // ---- Navigation and search ------------------------------------------------
+  // ---- Navigation, search and keyboard shortcuts --------------------------------
   function move(step) {
     const rep = ref.replicons[state.rep], n = rep.genes.length;
     let c = state.center + step;
     c = rep.topology === "linear" ? Math.max(0, Math.min(n - 1, c)) : ((c % n) + n) % n;
+    if (c === state.center) return;
     state.center = c;
-    render();
+    render(true);
   }
   document.querySelectorAll("#nav button").forEach(function (b) {
     b.addEventListener("click", function () { move(parseInt(b.dataset.step, 10)); });
   });
+  const msg = document.getElementById("search-msg");
+  function say(html, ok) { msg.innerHTML = html; msg.classList.toggle("ok", !!ok); }
+  function goTo(hit) { state.rep = hit.rep; state.center = hit.idx; render(true); }
+  function suggestions(q) {
+    const out = [], seen = new Set();
+    const add = function (k) {
+      const hit = geneLookup.get(k), g = ref.replicons[hit.rep].genes[hit.idx];
+      if (!seen.has(g.id) && out.length < 6) { seen.add(g.id); out.push(g); }
+    };
+    geneLookup.forEach(function (_, k) { if (k.indexOf(q) === 0) add(k); });
+    geneLookup.forEach(function (_, k) { if (k.indexOf(q) > 0) add(k); });
+    return out;
+  }
+  const box = document.getElementById("search-box");
   document.getElementById("search").addEventListener("submit", function (e) {
     e.preventDefault();
-    const q = document.getElementById("search-box").value.trim().toLowerCase();
-    const msg = document.getElementById("search-msg");
+    const raw = box.value.trim(), q = raw.toLowerCase();
+    if (!q) { say(""); return; }
     const hit = geneLookup.get(q);
-    if (!hit) { msg.textContent = q ? "No gene “" + q + "” in " + ref.display_name : ""; return; }
-    msg.textContent = "";
-    state.rep = hit.rep; state.center = hit.idx;
-    render();
+    if (hit) {
+      goTo(hit);
+      const g = ref.replicons[hit.rep].genes[hit.idx];
+      say("Centered on " + esc(g.id) + (g.name ? " " + esc(g.name) : ""), true);
+      box.select();
+      return;
+    }
+    const s = suggestions(q);
+    say("No gene “" + esc(raw) + "” in " + esc(ref.display_name) + "." + (s.length ? " Did you mean" : ""));
+    s.forEach(function (g) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "btn outline small";
+      b.textContent = g.id + (g.name ? " " + g.name : "");
+      b.addEventListener("click", function () { box.value = g.id; goTo(geneLookup.get(g.id.toLowerCase())); say(""); });
+      msg.appendChild(b);
+    });
   });
+  // Autocomplete from the gene list (native datalist: works offline).
+  (function () {
+    const dl = document.getElementById("gene-list"), frag = document.createDocumentFragment();
+    ref.replicons.forEach(function (rep) {
+      rep.genes.forEach(function (g) {
+        const o = document.createElement("option");
+        o.value = g.id; if (g.name) o.label = g.name;
+        frag.appendChild(o);
+        if (g.name && g.name !== g.id) { const o2 = document.createElement("option"); o2.value = g.name; o2.label = g.id; frag.appendChild(o2); }
+      });
+    });
+    dl.appendChild(frag);
+  })();
+  document.getElementById("copy-link").addEventListener("click", function () {
+    const url = location.href;
+    const done = function () { say("Link to this view copied.", true); };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(url).then(done, function () { window.prompt("Copy this link:", url); });
+    else window.prompt("Copy this link:", url);
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { closePopovers(null); return; }
+    const t = e.target;
+    if (dlg.open || e.ctrlKey || e.metaKey || e.altKey || (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName))) return;
+    const steps = { "[": -1, "]": 1, "{": -10, "}": 10 };
+    if (steps[e.key] !== undefined) { e.preventDefault(); move(steps[e.key]); }
+    else if (e.key === "/") { e.preventDefault(); box.focus(); box.select(); }
+    else if (e.key === "c") { const d = diamonds.get(focusKey) || diamonds.get(HALF + "," + (HALF + 1)); if (d) d.focus(); }
+  });
+  window.addEventListener("popstate", function () { readHash(); renderOptions(); render(); });
   window.addEventListener("hashchange", function () { readHash(); renderOptions(); render(); });
 
   // ---- Start ------------------------------------------------------------------
   readHash();
-  renderScale();
-  renderLegend();
   renderOptions();
   renderAbout();
   render();
+  if (hashMiss) say("Gene “" + esc(hashMiss) + "” from the link was not found; showing " + esc(ref.replicons[state.rep].genes[state.center].id) + ".");
   window.OCB_VIEWER = { state: state, render: render, move: move }; // for scripted checks
 })();

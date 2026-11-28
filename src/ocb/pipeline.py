@@ -31,6 +31,8 @@ def run(cfg: Config, stage: str | None = None, log=print) -> Path | None:
             stage_orthology(cfg, log)
         elif s == "correlate":
             stage_correlate(cfg, log)
+        elif s == "operons":
+            stage_operons(cfg, log)
         elif s == "bundle":
             index = stage_bundle(cfg, log)
         else:
@@ -224,6 +226,16 @@ def write_scatter_data(cfg: Config, d: dict, log=print) -> dict | None:
             "path": f"expr/{d['key']}"}  # fmt: skip
 
 
+def _read_operons(cfg: Config, log=print) -> list[dict]:
+    path = cfg.work_dir / "operons.json"
+    if not (cfg.raw.get("operon_sets") or []):
+        return []
+    if not path.exists():
+        log("[bundle] warning: operon sets configured but not read; run the operons stage")
+        return []
+    return json.loads(path.read_text())
+
+
 def _read_orthologs(cfg: Config) -> dict[str, dict[str, str]]:
     path = cfg.work_dir / "orthologs.tsv"
     out: dict[str, dict[str, str]] = {c.key: {} for c in cfg.comparisons}
@@ -247,6 +259,63 @@ def _replicon_dict(r: Replicon) -> dict:
             d["aliases"] = g.aliases
         genes.append(d)
     return {"id": r.id, "name": r.name, "topology": r.topology, "length": r.length, "genes": genes}
+
+
+def stage_operons(cfg: Config, log=print) -> None:
+    """Read each supplied operon prediction set (plan section 5.5) into work/operons.json.
+
+    Config entries: {key, name, file, source, condition (optional filter on the file's
+    condition column)}. Gene identifiers are matched to reference ids or their aliases.
+    """
+    import csv
+
+    sets = cfg.raw.get("operon_sets") or []
+    ref = read_tables(cfg.work_dir, cfg.reference.key)
+    lookup: dict[str, str] = {}
+    for r in ref:
+        for g in r.genes:
+            lookup.setdefault(g.id.lower(), g.id)
+            for a in [g.name, *getattr(g, "aliases", [])]:
+                if a:
+                    lookup.setdefault(str(a).lower(), g.id)
+    out = []
+    for i, s in enumerate(sets):
+        key = str(s.get("key") or f"set{i + 1}")
+        path = (cfg.path.parent / s["file"]).resolve()
+        want = s.get("condition")
+        units: dict[str, dict] = {}
+        missing: set[str] = set()
+        with open(path, newline="") as fh:
+            rows = csv.reader((line for line in fh if not line.startswith("#")), delimiter="\t")
+            header = next(rows)
+            has_header = header[0].strip().lower() in ("gene", "gene_id", "locus_tag", "id")
+            if not has_header:
+                rows = [header, *rows]
+            for row in rows:
+                if len(row) < 2 or not row[0].strip():
+                    continue
+                cond = row[2].strip() if len(row) > 2 and row[2].strip() else None
+                if want and cond != want:
+                    continue
+                gid = lookup.get(row[0].strip().lower())
+                if gid is None:
+                    missing.add(row[0].strip())
+                    continue
+                u = units.setdefault(
+                    row[1].strip(), {"id": row[1].strip(), "genes": [], "condition": cond}
+                )
+                if gid not in u["genes"]:
+                    u["genes"].append(gid)
+        multi = sum(len(u["genes"]) >= 2 for u in units.values())
+        log(
+            f"[operons] {key}: {len(units)} units ({multi} with 2+ genes); "
+            f"{len(missing)} identifiers not in the reference"
+        )
+        out.append({
+            "key": key, "name": str(s.get("name", key)), "kind": "supplied",
+            "source": str(s.get("source", "")), "units": list(units.values()),
+        })  # fmt: skip
+    (cfg.work_dir / "operons.json").write_text(json.dumps(out))
 
 
 def stage_bundle(cfg: Config, log=print) -> Path:
@@ -317,7 +386,7 @@ def stage_bundle(cfg: Config, log=print) -> Path:
         ],
         "orthologs": orth,
         "correlations": {"default": corr[0]["key"] if corr else None, "datasets": corr},
-        "operon_sets": [],
+        "operon_sets": _read_operons(cfg, log),
         "site_sets": [],
     }
     index = write_site(data, cfg.output)

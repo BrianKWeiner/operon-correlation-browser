@@ -8,69 +8,63 @@
 </head>
 <body>
 <div id="app">
-  <header id="header">
-    <div id="intro">
-      <h1 id="title">OPERON CORRELATION BROWSER</h1>
-      <p id="explain">
-        <b>Explore how genes influence each other's expression.</b>
-        Each diamond represents the correlation in expression for the two genes located at the
-        ends of its extended diagonals. Dark red represents the strongest positive correlation.
-        Mouse over a diamond to see the Pearson correlation coefficient for that gene pair.
-      </p>
-      <div id="scale-wrap">
-        <div class="caption">PEARSON CORRELATION COEFFICIENT</div>
-        <svg id="scale" width="420" height="34" aria-label="Color scale"></svg>
+  <header id="topbar">
+    <h1 id="title">OPERON CORRELATION BROWSER</h1>
+    <div id="tools">
+      <form id="search" role="search">
+        <input id="search-box" type="search" list="gene-list" autocomplete="off"
+               placeholder="Find gene: locus tag or name" aria-label="Find gene by locus tag or name"
+               title="Find a gene (shortcut: /)">
+        <button type="submit" class="btn">Go</button>
+      </form>
+      <div class="pop">
+        <button type="button" class="btn outline" id="options-btn" aria-expanded="false" aria-controls="options">Display options</button>
+        <div id="options" class="popover" hidden><div id="options-body"></div></div>
       </div>
-    </div>
-    <div id="legend-wrap">
-      <div class="caption">LEGEND</div>
-      <svg id="legend" width="230" height="150" aria-label="How to read the display"></svg>
+      <div class="pop">
+        <button type="button" class="btn outline" id="about-btn" aria-expanded="false" aria-controls="about">About</button>
+        <div id="about" class="popover wide" hidden><div id="about-body"></div></div>
+      </div>
+      <button type="button" class="btn outline" id="copy-link" title="Copy a link to this exact view">Copy link</button>
     </div>
   </header>
+  <p id="explain">
+    Each diamond is the expression correlation (Pearson r) of the two genes at the ends of its diagonals.
+    Hover or focus a diamond to see r; click it for a per-sample scatter plot; click a gene to center on it.
+  </p>
+  <p id="search-msg" role="status" aria-live="polite"></p>
 
-  <nav id="nav">
+  <nav id="nav" aria-label="Move along the chromosome">
     <div class="navgroup">
-      <div class="navlabel"><span class="accent">Move backward</span> by X genes</div>
-      <button data-step="-10">-10</button><button data-step="-5">-5</button><button data-step="-1">-1</button>
+      <div class="navlabel"><span class="accent">Back</span> by N genes</div>
+      <button class="btn" data-step="-10" aria-label="Back 10 genes" title="Back 10 genes (shortcut: {)">&minus;10</button><button class="btn" data-step="-5" aria-label="Back 5 genes" title="Back 5 genes">&minus;5</button><button class="btn" data-step="-1" aria-label="Back 1 gene" title="Back 1 gene (shortcut: [)">&minus;1</button>
     </div>
-    <div id="organism"><span id="org-name"></span> <span id="replicon-name"></span></div>
+    <div id="organism">
+      <div><span id="org-name"></span> <span id="replicon-name"></span></div>
+      <div id="center-status" role="status"></div>
+    </div>
     <div class="navgroup right">
-      <div class="navlabel"><span class="accent">Move forward</span> by X genes</div>
-      <button data-step="1">+1</button><button data-step="5">+5</button><button data-step="10">+10</button>
+      <div class="navlabel"><span class="accent">Forward</span> by N genes</div>
+      <button class="btn" data-step="1" aria-label="Forward 1 gene" title="Forward 1 gene (shortcut: ])">+1</button><button class="btn" data-step="5" aria-label="Forward 5 genes" title="Forward 5 genes">+5</button><button class="btn" data-step="10" aria-label="Forward 10 genes" title="Forward 10 genes (shortcut: })">+10</button>
     </div>
   </nav>
 
-  <div id="toolbar">
-    <form id="search">
-      <input id="search-box" type="search" placeholder="Locus tag or gene name" aria-label="Find gene">
-      <button type="submit">GO</button>
-      <span id="search-msg"></span>
-    </form>
-    <details id="options">
-      <summary>Display options</summary>
-      <div id="options-body"></div>
-    </details>
-    <details id="about">
-      <summary>About this build</summary>
-      <div id="about-body"></div>
-    </details>
-  </div>
-
-  <svg id="main" aria-label="Correlation triangle and reference genes"></svg>
+  <svg id="main" role="application" aria-label="Correlation triangle above the reference genes. Arrow keys move between diamonds; Enter opens a scatter plot."></svg>
 
   <div id="cmp-head">
-    <h2>Orthologous genes in other genomes</h2>
-    <span class="note">Orthologs are displayed in the same color; black indicates that no match exists.</span>
+    <h2>Orthologs in related genomes</h2>
+    <span class="note">Same color = ortholog of the reference gene above; black = no ortholog among the genes in view.</span>
   </div>
-  <svg id="cmp" aria-label="Comparison genomes"></svg>
+  <svg id="cmp" aria-label="Neighborhoods of the orthologs in related genomes"></svg>
+  <datalist id="gene-list"></datalist>
+  <p id="sr-status" class="sr-only" aria-live="polite"></p>
 </div>
-<div id="scatter" hidden>
-  <div id="scatter-box" role="dialog" aria-label="Scatter plot of two genes">
-    <button id="scatter-close" type="button" aria-label="Close">&times;</button>
-    <div id="scatter-title"></div>
-    <div id="scatter-body"></div>
-  </div>
-</div>
+
+<dialog id="scatter" aria-labelledby="scatter-title">
+  <button id="scatter-close" type="button" aria-label="Close scatter plot">&times;</button>
+  <div id="scatter-title"></div>
+  <div id="scatter-body" aria-live="polite"></div>
+</dialog>
 <div id="tip" role="tooltip"></div>
 <script src="data.js"></script>
 <script src="viewer.js"></script>

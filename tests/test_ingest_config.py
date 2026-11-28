@@ -1,4 +1,5 @@
 import gzip
+import json
 
 import pytest
 from Bio import SeqIO
@@ -177,3 +178,22 @@ def test_build_with_expression_writes_scatter_data(tmp_path, gbk):
     samples = (site / "expr" / "ex" / "samples.js").read_text()
     assert '"categories":["A","B"]' in samples and '"title":["t0"' in samples
     assert '"scatter":{"chunk":100' in (site / "data.js").read_text()
+
+
+def test_build_with_operon_sets(tmp_path, gbk):
+    (tmp_path / "orth.tsv").write_text("reference\tother\n")
+    (tmp_path / "ops.tsv").write_text(
+        "gene\toperon\tcondition\nT_RS1\tu1\texp\nT_RS2\tu1\texp\nT_RS2\tu2\tstat\nNOPE\tu3\texp\n"
+    )
+    extra = (
+        "orthology: {table: orth.tsv}\n"
+        "operon_sets:\n"
+        "  - {key: a, name: All, file: ops.tsv}\n"
+        "  - {key: e, name: Exp, file: ops.tsv, condition: exp}\n"
+    )
+    assert main(["build", str(_config(tmp_path, gbk, extra))]) == 0
+    js = (tmp_path / "site" / "data.js").read_text()
+    data = json.loads(js[js.index("{") : js.rindex("}") + 1])
+    sets = {s["key"]: s for s in data["operon_sets"]}
+    assert [u["genes"] for u in sets["a"]["units"]] == [["T_RS1", "T_RS2"], ["T_RS2"]]
+    assert [u["id"] for u in sets["e"]["units"]] == ["u1"]

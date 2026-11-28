@@ -78,9 +78,9 @@ def test_viewer_loads_and_draws(page):
 
 def test_viewer_navigation_and_search(page):
     pg, errors = page
-    pg.click("text=+5")
+    pg.click('[data-step="5"]')
     assert pg.evaluate("location.hash").startswith("#SYN0073")
-    pg.click("text=-10")
+    pg.click('[data-step="-10"]')
     assert pg.evaluate("location.hash").startswith("#SYN0063")
     pg.fill("#search-box", "syn0123")
     pg.click("#search button[type=submit]")
@@ -94,7 +94,7 @@ def test_viewer_switches_dataset(page):
     pg.evaluate("location.hash = '#SYN0068'")
     pg.wait_for_timeout(100)
     before = pg.eval_on_selector_all(".diamond", "ns => ns.map(n => n.getAttribute('fill')).join()")
-    pg.click("#options summary")
+    pg.click("#options-btn")
     pg.select_option("select:has(option[value=condition_a])", "condition_a")
     after = pg.eval_on_selector_all(".diamond", "ns => ns.map(n => n.getAttribute('fill')).join()")
     assert before != after
