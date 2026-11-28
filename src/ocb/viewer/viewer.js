@@ -27,13 +27,16 @@
   const NO_DATA = "#5c5c5c";
   const NO_ORTHOLOG = "#000000";
 
-  // Gene palette after the original screenshot; near-duplicate and near-white colors replaced
-  // so that every column is distinguishable (white tiles made ortholog calls ambiguous).
+  // Gene palette chosen by search in OKLab space (one color per 24-degree hue sector):
+  // maximizes the smallest color difference between any two of the 15 genes in view, also
+  // under simulated deuteranopia and protanopia (Machado 2009); lightness stays high enough
+  // for black labels and well away from the black "no ortholog" tile; ordered so each gene
+  // differs most from its nearest three neighbors. Colors 16-31 serve wider views.
   const GENE_PALETTE = [
-    "#00dfff", "#00ff00", "#0088ff", "#c8e65a", "#ff23ff", "#e6c27a", "#ff6f72", "#7fd6c2",
-    "#ffa700", "#d8d8ff", "#fffc00", "#a0522d", "#ffb7e4", "#b38cff", "#9be0a0",
-    "#ff9e5e", "#a0c4ff", "#ff5c9e", "#f2a7a7", "#d9b3ff", "#ffd27f", "#8fe3ff", "#e0e0a0",
-    "#ffb38c", "#b0f0d0", "#f0c0f0", "#6fa8dc", "#c27ba0", "#93c47d", "#e69138", "#8e7cc3",
+    "#e2b75c", "#45fafc", "#ed8da5", "#d5e89d", "#6ebefd", "#c772f6", "#d58777", "#85e3c6",
+    "#9898cf", "#b3e22b", "#e770a9", "#5bd8fb", "#ea7d2e", "#53dc91", "#cda6d6",
+    "#dd9f6b", "#eb9a04", "#78fbc5", "#96fd5a", "#bbdd72", "#fcbda7", "#eaa9bb", "#84d6da",
+    "#ff60c7", "#b98eed", "#ddbc1a", "#8ff4e0", "#3ecb82", "#49ba4e", "#b7a0e4", "#48b68a",
   ];
   // Operon bars alternate two greys, as in the original, so strong color stays with correlation.
   const OPERON_PALETTE = ["#4d4d4d", "#a3a3a3"];
