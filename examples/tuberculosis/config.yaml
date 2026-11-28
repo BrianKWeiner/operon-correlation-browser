@@ -96,3 +96,10 @@ operon_sets:
     file: data/operons/remap2016.tsv
     condition: stationary
     source: "Pelly et al. 2016, REMap (RNA-seq, stationary phase). Derived data, not for redistribution."
+
+# Pfam domains and COG categories for every genome (annotate stage; needs the
+# 'annotate' extra for pyhmmer and BLAST+ rpsblast). Downloads ~0.9 GB once to
+# data/annotation/; outputs are reused while newer than the protein files.
+annotation:
+  pfam: true
+  cog: true

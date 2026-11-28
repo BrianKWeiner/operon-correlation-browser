@@ -18,7 +18,7 @@ from ocb.bundle import write_site
 from ocb.config import Config, ConfigError
 from ocb.ingest import Replicon, read_genome, read_tables, write_tables
 
-STAGES = ("ingest", "orthology", "correlate", "operons", "bundle")
+STAGES = ("ingest", "orthology", "annotate", "correlate", "operons", "bundle")
 
 
 def run(cfg: Config, stage: str | None = None, log=print) -> Path | None:
@@ -29,6 +29,8 @@ def run(cfg: Config, stage: str | None = None, log=print) -> Path | None:
             stage_ingest(cfg, log)
         elif s == "orthology":
             stage_orthology(cfg, log)
+        elif s == "annotate":
+            stage_annotate(cfg, log)
         elif s == "correlate":
             stage_correlate(cfg, log)
         elif s == "operons":
@@ -307,6 +309,44 @@ def _replicon_dict(r: Replicon) -> dict:
             d["aliases"] = g.aliases
         genes.append(d)
     return {"id": r.id, "name": r.name, "topology": r.topology, "length": r.length, "genes": genes}
+
+
+ANNOTATION_OPTIONS = {"pfam", "cog", "cpus", "data_dir", "cog_evalue", "rpsblast", "force"}
+
+
+def stage_annotate(cfg: Config, log=print) -> None:
+    """Pfam domains and COG categories for every genome (optional; see ocb.domains).
+
+    Runs only when the configuration has an ``annotation`` section, for example
+    ``annotation: {pfam: true, cog: true}``. Outputs are reused while newer than the
+    protein files, so rebuilding is cheap.
+    """
+    from . import domains
+
+    opts = cfg.raw.get("annotation")
+    if not opts:
+        log("[annotate] no 'annotation' section in the configuration; skipped")
+        return
+    if opts is True:
+        opts = {}
+    unknown = set(opts) - ANNOTATION_OPTIONS
+    if unknown:
+        raise ConfigError(f"annotation: unknown option(s) {sorted(unknown)}")
+    data_dir = opts.get("data_dir")
+    try:
+        domains.annotate(
+            cfg,
+            pfam=bool(opts.get("pfam", True)),
+            cog=bool(opts.get("cog", True)),
+            cpus=opts.get("cpus"),
+            data_dir=(cfg.path.parent / data_dir).resolve() if data_dir else None,
+            cog_evalue=float(opts.get("cog_evalue", domains.COG_EVALUE)),
+            rpsblast=opts.get("rpsblast"),
+            force=bool(opts.get("force", False)),
+            log=log,
+        )
+    except domains.AnnotationError as exc:
+        raise ConfigError(f"annotate: {exc}") from exc
 
 
 def stage_operons(cfg: Config, log=print) -> None:

@@ -197,3 +197,28 @@ def test_build_with_operon_sets(tmp_path, gbk):
     sets = {s["key"]: s for s in data["operon_sets"]}
     assert [u["genes"] for u in sets["a"]["units"]] == [["T_RS1", "T_RS2"], ["T_RS2"]]
     assert [u["id"] for u in sets["e"]["units"]] == ["u1"]
+
+
+def test_annotate_stage_skips_or_reuses(tmp_path, gbk):
+    (tmp_path / "orth.tsv").write_text("reference\tother\n")
+    cfg_path = _config(tmp_path, gbk, "orthology: {table: orth.tsv}\n")
+    logs = []
+    assert main(["build", str(cfg_path), "--stage", "ingest"]) == 0
+    from ocb.config import load_config
+    from ocb.pipeline import stage_annotate
+
+    stage_annotate(load_config(cfg_path), logs.append)
+    assert "skipped" in logs[-1]
+    cfg_path.write_text(cfg_path.read_text() + "annotation: {pfam: true, cog: true}\n")
+    cfg = load_config(cfg_path)
+    for key in [cfg.reference.key] + [c.key for c in cfg.comparisons]:
+        (cfg.work_dir / f"{key}.pfam.tsv").write_text("gene\n")
+        (cfg.work_dir / f"{key}.cog.tsv").write_text("gene\n")
+    stage_annotate(cfg, logs.append)  # outputs newer than proteins: nothing to download or run
+    assert "up to date" in logs[-1]
+    bad = cfg_path.read_text().replace(
+        "annotation: {pfam: true, cog: true}", "annotation: {bogus: 1}"
+    )
+    cfg_path.write_text(bad)
+    with pytest.raises(ConfigError, match="bogus"):
+        stage_annotate(load_config(cfg_path), logs.append)

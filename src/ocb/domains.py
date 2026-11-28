@@ -25,6 +25,8 @@ Command line, for a configured example::
 
     python -m ocb.domains examples/tuberculosis/config.yaml [--cpus N] [--skip-pfam] [--skip-cog]
 
+or, as part of a build, the ``annotate`` stage (``annotation:`` section in the config).
+
 downloads the databases to ``<config dir>/data/annotation/`` (with PROVENANCE.tsv)
 and writes ``<work_dir>/{key}.pfam.tsv``, ``{key}.cog.tsv`` and ``cog_categories.tsv``.
 """
@@ -589,6 +591,69 @@ def fetch_databases(data: Path, log=print) -> dict[str, Path]:
     }
 
 
+# ---------------------------------------------------------------- pipeline entry
+
+
+def annotate(
+    cfg,
+    pfam: bool = True,
+    cog: bool = True,
+    cpus: int | None = None,
+    data_dir: str | Path | None = None,
+    cog_evalue: float = COG_EVALUE,
+    rpsblast: str | None = None,
+    force: bool = False,
+    log=print,
+) -> None:
+    """Pfam and COG annotation of every genome in a configuration (the annotate stage).
+
+    A genome is re-annotated only when its output is missing or older than its protein
+    FASTA (or ``force``). Databases are downloaded once to ``data_dir`` (default
+    ``<config dir>/data/annotation``) with provenance and checksums.
+    """
+    cpus = cpus or max(1, (os.cpu_count() or 2) - 2)
+    keys = [cfg.reference.key] + [c.key for c in cfg.comparisons]
+    work = cfg.work_dir
+    faas = {k: work / f"{k}.proteins.faa" for k in keys}
+    missing = [str(p) for p in faas.values() if not p.exists()]
+    if missing:
+        raise AnnotationError(f"missing protein FASTA (run the ingest stage first): {missing}")
+
+    def stale(out: Path, k: str) -> bool:
+        return force or not out.exists() or out.stat().st_mtime < faas[k].stat().st_mtime
+
+    todo_pfam = [k for k in keys if pfam and stale(work / f"{k}.pfam.tsv", k)]
+    todo_cog = [k for k in keys if cog and stale(work / f"{k}.cog.tsv", k)]
+    if not todo_pfam and not todo_cog:
+        log("[annotate] up to date (Pfam and COG outputs newer than the protein files)")
+        return
+    data = Path(data_dir) if data_dir else cfg.path.resolve().parent / "data" / "annotation"
+    db = fetch_databases(data, log=lambda m: log(f"[annotate] {m}"))
+    if todo_pfam:
+        try:
+            import pyhmmer  # noqa: F401
+        except ImportError as exc:
+            raise AnnotationError(
+                'Pfam annotation needs pyhmmer: pip install "operon-correlation-browser[annotate]"'
+            ) from exc
+        t0 = time.time()
+        counts = run_pfam_many(
+            {k: faas[k] for k in todo_pfam},
+            db["hmm"],
+            {k: work / f"{k}.pfam.tsv" for k in todo_pfam},
+            cpus,
+            db["clans"],
+        )
+        log(f"[annotate] Pfam: {counts} domains in {time.time() - t0:.0f} s")
+    if todo_cog:
+        write_cog_categories(db["fun"], work / "cog_categories.tsv")
+        for k in todo_cog:
+            t0 = time.time()
+            n = run_cog(faas[k], db["cdd_db"], db["defs"], work / f"{k}.cog.tsv", cpus,
+                        db["fun"], cog_evalue, rpsblast)  # fmt: skip
+            log(f"[annotate] COG {k}: {n} proteins in {time.time() - t0:.0f} s")
+
+
 # ---------------------------------------------------------------- command line
 
 
@@ -597,38 +662,18 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     ap = argparse.ArgumentParser(description="Annotate proteomes with Pfam domains and COGs.")
     ap.add_argument("config", help="configuration YAML (or the directory holding config.yaml)")
-    ap.add_argument("--cpus", type=int, default=max(1, (os.cpu_count() or 2) - 2))
+    ap.add_argument("--cpus", type=int, default=None)
     ap.add_argument("--skip-pfam", action="store_true")
     ap.add_argument("--skip-cog", action="store_true")
     ap.add_argument("--rpsblast", help="path to rpsblast (default: PATH, then ocb-tools env)")
     ap.add_argument("--cog-evalue", type=float, default=COG_EVALUE)
+    ap.add_argument("--force", action="store_true", help="re-annotate even if outputs are current")
     args = ap.parse_args(argv)
-
     cfg_path = Path(args.config)
     if cfg_path.is_dir():
         cfg_path = cfg_path / "config.yaml"
-    cfg = load_config(cfg_path)
-    keys = [cfg.reference.key] + [c.key for c in cfg.comparisons]
-    work = cfg.work_dir
-    faas = {k: work / f"{k}.proteins.faa" for k in keys}
-    missing = [str(p) for p in faas.values() if not p.exists()]
-    if missing:
-        raise AnnotationError(f"missing protein FASTA (run the pipeline first): {missing}")
-    db = fetch_databases(cfg_path.resolve().parent / "data" / "annotation")
-
-    if not args.skip_pfam:
-        t0 = time.time()
-        counts = run_pfam_many(
-            faas, db["hmm"], {k: work / f"{k}.pfam.tsv" for k in keys}, args.cpus, db["clans"]
-        )
-        print(f"Pfam: {counts} domains in {time.time() - t0:.0f} s")
-    if not args.skip_cog:
-        write_cog_categories(db["fun"], work / "cog_categories.tsv")
-        for k in keys:
-            t0 = time.time()
-            n = run_cog(faas[k], db["cdd_db"], db["defs"], work / f"{k}.cog.tsv", args.cpus,
-                        db["fun"], args.cog_evalue, args.rpsblast)  # fmt: skip
-            print(f"COG {k}: {n} proteins in {time.time() - t0:.0f} s")
+    annotate(load_config(cfg_path), not args.skip_pfam, not args.skip_cog, args.cpus,
+             cog_evalue=args.cog_evalue, rpsblast=args.rpsblast, force=args.force)  # fmt: skip
     return 0
 
 
