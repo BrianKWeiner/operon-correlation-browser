@@ -61,7 +61,9 @@
   ref.replicons.forEach(function (rep, r) {
     rep.genes.forEach(function (g, i) {
       geneLookup.set(g.id.toLowerCase(), { rep: r, idx: i });
-      if (g.name && !geneLookup.has(g.name.toLowerCase())) geneLookup.set(g.name.toLowerCase(), { rep: r, idx: i });
+      [g.name].concat(g.aliases || []).forEach(function (a) {
+        if (a && !geneLookup.has(a.toLowerCase())) geneLookup.set(a.toLowerCase(), { rep: r, idx: i });
+      });
     });
   });
   D.comparisons.forEach(function (c) {
@@ -74,7 +76,7 @@
     c.rev = new Map(Object.keys(orth).map(function (k) { return [orth[k], k]; }));
   });
   const corrSet = D.correlations.datasets.find(function (d) { return d.key === D.correlations.default; })
-    || D.correlations.datasets[0];
+    || D.correlations.datasets[0] || { key: null, name: "no correlation data", k: 0, bands: {} };
 
   D.operon_sets.forEach(function (set) {
     // Map gene -> units, and give each unit a color that differs from its neighbors.

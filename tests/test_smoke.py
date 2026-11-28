@@ -25,7 +25,8 @@ def test_unknown_stage_rejected():
 
 
 def test_stub_returns_nonzero():
-    assert main(["validate", "c.yaml"]) == 2
+    assert main(["init", "out"]) == 2
+    assert main(["validate", "missing.yaml"]) == 1
 
 
 def test_console_entry_point():

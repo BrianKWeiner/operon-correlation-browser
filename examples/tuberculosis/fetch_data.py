@@ -1,0 +1,103 @@
+"""Download the GenBank files for the tuberculosis demo from NCBI.
+
+Usage:  python fetch_data.py [--update]
+
+Files go to ./data/ (git-ignored), one gzipped GenBank flat file per replicon.
+Checksums are compared against CHECKSUMS.sha256 next to this script: a mismatch
+means NCBI has changed the record (for example a re-annotation) and is reported.
+Pass --update to accept the new files and rewrite the checksum list.
+
+Accessions were checked against NCBI on 2026-11-28 (assembly, version, replicons).
+"""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import hashlib
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+DATA = HERE / "data"
+CHECKSUMS = HERE / "CHECKSUMS.sha256"
+EFETCH = (
+    "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
+    "?db=nuccore&id={acc}&rettype=gbwithparts&retmode=text&tool=ocb"
+)
+
+# (genome, RefSeq assembly, replicon accessions with version)
+GENOMES = [
+    ("Mycobacterium tuberculosis H37Rv", "GCF_000195955.2", ["NC_000962.3"]),
+    ("Mycobacterium leprae TN", "GCF_000195855.1", ["NC_002677.1"]),
+    ("Mycobacterium avium 104", "GCF_000014985.1", ["NC_008595.1"]),
+    ("Mycobacterium smegmatis str. MC2 155", "GCF_000015005.1", ["NC_008596.1"]),
+    (
+        "Rhodococcus sp. RHA1",
+        "GCF_000014565.1",
+        ["NC_008268.1", "NC_008269.1", "NC_008270.1", "NC_008271.1"],
+    ),
+    ("Streptomyces avermitilis MA-4680", "GCF_000009765.2", ["NC_003155.5", "NC_004719.1"]),
+]
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with gzip.open(path, "rb") as fh:  # hash the content, not the gzip wrapper
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def download(acc: str, dest: Path) -> None:
+    with urllib.request.urlopen(EFETCH.format(acc=acc), timeout=300) as resp:
+        text = resp.read()
+    if not text.startswith(b"LOCUS"):
+        raise RuntimeError(f"{acc}: NCBI returned something other than a GenBank record")
+    version = next(
+        (ln.split()[1] for ln in text.decode().splitlines() if ln.startswith("VERSION")), ""
+    )
+    if version != acc:
+        raise RuntimeError(f"{acc}: NCBI returned version {version}; update GENOMES")
+    tmp = dest.with_suffix(".tmp")
+    with gzip.open(tmp, "wb") as fh:
+        fh.write(text)
+    tmp.replace(dest)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--update", action="store_true", help="accept changed files")
+    args = ap.parse_args()
+    DATA.mkdir(exist_ok=True)
+    known = {}
+    if CHECKSUMS.exists():
+        for line in CHECKSUMS.read_text().splitlines():
+            digest, name = line.split(maxsplit=1)
+            known[name] = digest
+    current, problems = {}, []
+    for genome, assembly, accs in GENOMES:
+        for acc in accs:
+            dest = DATA / f"{acc}.gbk.gz"
+            if not dest.exists():
+                print(f"downloading {acc} ({genome}, {assembly})")
+                download(acc, dest)
+                time.sleep(0.5)  # stay well under NCBI's 3 requests/second
+            digest = sha256(dest)
+            current[dest.name] = digest
+            if dest.name in known and known[dest.name] != digest:
+                problems.append(f"{dest.name}: checksum differs from CHECKSUMS.sha256")
+    if problems and not args.update:
+        print("\n".join(problems), file=sys.stderr)
+        print("Re-run with --update to accept the new files.", file=sys.stderr)
+        return 1
+    if args.update or not known or set(current) - set(known):
+        CHECKSUMS.write_text("".join(f"{d}  {n}\n" for n, d in sorted(current.items())))
+    print(f"{len(current)} files in {DATA}, checksums OK")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

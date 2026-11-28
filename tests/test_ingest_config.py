@@ -1,0 +1,146 @@
+import gzip
+
+import pytest
+from Bio import SeqIO
+from Bio.Seq import Seq
+from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature
+from Bio.SeqRecord import SeqRecord
+
+from ocb.cli import main
+from ocb.config import ConfigError, Genome, load_config
+from ocb.ingest import read_genome, read_tables, write_tables
+
+
+def _feat(ftype, start, end, strand, **q):
+    return SeqFeature(FeatureLocation(start, end, strand), type=ftype,
+                      qualifiers={k: [v] for k, v in q.items()})  # fmt: skip
+
+
+def _write_genbank(path):
+    chrom = SeqRecord(Seq("A" * 3000), id="TST_CHR.1", name="TST_CHR", description="test")
+    chrom.annotations.update(molecule_type="DNA", topology="linear")
+    chrom.features = [
+        _feat("source", 0, 3000, 1, chromosome="1"),
+        _feat("gene", 99, 400, 1, locus_tag="T_RS1", old_locus_tag="T0001", gene="abcA"),
+        _feat(
+            "CDS",
+            99,
+            400,
+            1,
+            locus_tag="T_RS1",
+            old_locus_tag="T0001",
+            product="first",
+            translation="MAAA",
+        ),
+        _feat("gene", 499, 700, -1, locus_tag="T_RS2", old_locus_tag="T0002 T0002b"),
+        _feat(
+            "CDS",
+            499,
+            700,
+            -1,
+            locus_tag="T_RS2",
+            old_locus_tag="T0002 T0002b",
+            product="second",
+            translation="MBBB",
+        ),
+        _feat("tRNA", 799, 870, 1, locus_tag="T_RS3", product="tRNA-Ala"),
+        _feat("gene", 899, 1200, 1, locus_tag="T_RS4", old_locus_tag="T0004", pseudo=""),
+        _feat("CDS", 1299, 1500, 1, locus_tag="T_RS5", old_locus_tag="T0001", product="dup"),
+        _feat("CDS", 1599, 1800, 1, product="no tag", translation="MCCC"),
+    ]
+    span = SeqFeature(
+        CompoundLocation([FeatureLocation(2899, 3000, 1), FeatureLocation(0, 50, 1)]),
+        type="CDS",
+        qualifiers={"locus_tag": ["T_RS6"], "translation": ["MDDD"]},
+    )
+    chrom.features.append(span)
+    plasmid = SeqRecord(Seq("A" * 500), id="TST_PL.1", name="TST_PL", description="plasmid")
+    plasmid.annotations.update(molecule_type="DNA", topology="circular")
+    plasmid.features = [_feat("source", 0, 500, 1, plasmid="pT1"),
+                        _feat("CDS", 9, 300, 1, locus_tag="T_RS7", translation="MEEE")]  # fmt: skip
+    with gzip.open(path, "wt") as fh:
+        SeqIO.write([chrom, plasmid], fh, "genbank")
+
+
+@pytest.fixture
+def gbk(tmp_path):
+    p = tmp_path / "test.gbk.gz"
+    _write_genbank(p)
+    return p
+
+
+def test_ingest_ids_types_and_replicons(gbk):
+    g = Genome(
+        "t", "Test", [gbk], ["old_locus_tag", "locus_tag"], topology={"TST_CHR.1": "circular"}
+    )
+    reps, report = read_genome(g)
+    assert [r.id for r in reps] == ["TST_CHR.1", "TST_PL.1"]
+    assert reps[0].topology == "circular"  # override beats the record
+    assert reps[1].name == "plasmid pT1"
+    genes = {x.id: x for x in reps[0].genes}
+    assert genes["T0001"].name == "abcA" and genes["T0001"].protein == "MAAA"
+    assert "T_RS1" in genes["T0001"].aliases
+    assert genes["T0002"].strand == "-" and "T0002b" in genes["T0002"].aliases
+    assert genes["T_RS3"].type == "tRNA"  # falls back to locus_tag
+    assert genes["T0004"].pseudo and genes["T0004"].protein == ""
+    assert "T0001_2" in genes  # duplicate renamed, not dropped
+    assert any(i.startswith("TST_CHR.1:") for i in genes)  # placeholder, not dropped
+    span = genes["T_RS6"]
+    assert (span.start, span.end) == (2900, 50)
+    assert report.duplicates and report.placeholders and report.multi_valued
+    starts = [x.start for x in reps[0].genes]
+    assert starts == sorted(starts)
+
+
+def test_protein_coding_row_and_rewrite(gbk):
+    g = Genome("t", "Test", [gbk], ["old_locus_tag", "locus_tag"], id_rewrite=[("^T0", "X")],
+               gene_row="protein_coding")  # fmt: skip
+    reps, _ = read_genome(g)
+    ids = [x.id for x in reps[0].genes]
+    assert "X001" in ids and "T_RS3" not in ids and "X004" not in ids
+
+
+def test_tables_round_trip(gbk, tmp_path):
+    g = Genome("t", "Test", [gbk], ["locus_tag"])
+    reps, _ = read_genome(g)
+    write_tables(reps, tmp_path / "work", "t")
+    back = read_tables(tmp_path / "work", "t")
+    assert [len(r.genes) for r in back] == [len(r.genes) for r in reps]
+    assert back[0].genes[0].aliases == reps[0].genes[0].aliases
+    assert (tmp_path / "work" / "t.proteins.faa").read_text().count(">") == 5
+
+
+def _config(tmp_path, gbk, extra=""):
+    p = tmp_path / "config.yaml"
+    p.write_text(f"""
+reference: {{name: Test, genbank: {gbk.name}}}
+comparisons:
+  - {{name: Other, genbank: {gbk.name}, id_qualifiers: [old_locus_tag, locus_tag]}}
+{extra}
+""")
+    return p
+
+
+def test_config_errors_name_the_problem(tmp_path, gbk):
+    with pytest.raises(ConfigError, match="genes_in_view"):
+        load_config(_config(tmp_path, gbk, "display: {genes_in_view: 14}"))
+    with pytest.raises(ConfigError, match="maximum is 1"):
+        cfg_path = tmp_path / "many.yaml"
+        cfg_path.write_text(
+            f"reference: {{name: R, genbank: {gbk.name}}}\ncomparisons:\n"
+            + "".join(f"  - {{name: C{i}, genbank: {gbk.name}}}\n" for i in range(2))
+        )
+        load_config(cfg_path, max_comparisons=1)
+    bad = tmp_path / "bad.yaml"
+    bad.write_text("reference: {name: R, genbank: missing.gbk}\n")
+    with pytest.raises(ConfigError, match="missing.gbk"):
+        load_config(bad)
+
+
+def test_build_end_to_end(tmp_path, gbk, capsys):
+    cfg = _config(tmp_path, gbk)
+    assert main(["build", str(cfg)]) == 0
+    site = tmp_path / "site"
+    assert (site / "data.js").exists() and (site / "index.html").exists()
+    assert main(["build", str(cfg), "--stage", "bundle"]) == 0
+    assert "Other" in capsys.readouterr().out

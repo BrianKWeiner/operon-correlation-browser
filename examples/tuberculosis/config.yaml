@@ -1,0 +1,52 @@
+# Operon Correlation Browser: Mycobacterium tuberculosis demo.
+# Run `python fetch_data.py` first, then `ocb build config.yaml`.
+# Paths are relative to this file.
+
+title: Operon Correlation Browser
+
+# The 2007 original showed protein-coding genes only: every gap in its comparison rows
+# is a tRNA or a pseudogene. "all" (the default) also shows RNA genes and pseudogenes.
+gene_row: protein_coding
+output: site
+work_dir: work
+
+reference:
+  key: mtb
+  name: Mycobacterium tuberculosis H37Rv
+  genbank: data/NC_000962.3.gbk.gz
+  id_qualifiers: [locus_tag]          # RefSeq kept the classic Rv tags
+  topology: circular                  # the RefSeq record says "linear"; the chromosome is circular
+
+# Display names match the original browser, not current NCBI names
+# (Mycolicibacterium smegmatis, Rhodococcus jostii). Order = rows, closest first.
+# RefSeq replaced most locus tags; the classic tags are in old_locus_tag.
+comparisons:
+  - key: mlep
+    name: Mycobacterium leprae TN
+    genbank: data/NC_002677.1.gbk.gz
+    id_qualifiers: [old_locus_tag, locus_tag]
+  - key: mav
+    name: Mycobacterium avium 104
+    genbank: data/NC_008595.1.gbk.gz
+    id_qualifiers: [old_locus_tag, locus_tag]
+  - key: msmeg
+    name: Mycobacterium smegmatis str. MC2 155
+    genbank: data/NC_008596.1.gbk.gz
+    id_qualifiers: [old_locus_tag, locus_tag]
+  - key: rha1
+    name: Rhodococcus sp. RHA1
+    genbank: [data/NC_008268.1.gbk.gz, data/NC_008269.1.gbk.gz,
+              data/NC_008270.1.gbk.gz, data/NC_008271.1.gbk.gz]
+    id_qualifiers: [old_locus_tag, locus_tag]
+    id_rewrite: [["^RHA1_", ""]]        # RHA1_ro01199 -> ro01199, as in the original
+  - key: sav
+    name: Streptomyces avermitilis MA-4680
+    genbank: [data/NC_003155.5.gbk.gz, data/NC_004719.1.gbk.gz]
+    id_qualifiers: [old_locus_tag, locus_tag]
+    id_rewrite: [["^SAV_", "SAV"]]      # SAV_5786 -> SAV5786, as in the original
+
+display:
+  genes_in_view: 15
+  color_min: -0.6
+  color_max: 1.0
+  auto_flip: true

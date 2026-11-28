@@ -1,8 +1,4 @@
-"""Command-line entry points for ``ocb``.
-
-Subcommands are stubs until their milestones land
-(see OPERON_CORRELATION_BROWSER_PLAN.md, section 9).
-"""
+"""Command-line entry points for ``ocb``."""
 
 from __future__ import annotations
 
@@ -10,13 +6,8 @@ import argparse
 import sys
 
 from ocb import __version__
-
-STAGES = ("ingest", "orthology", "correlate", "operons", "bundle")
-
-
-def _not_yet(name: str) -> int:
-    print(f"ocb {name}: not implemented yet.", file=sys.stderr)
-    return 2
+from ocb.config import ConfigError, load_config
+from ocb.pipeline import STAGES, run
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -42,7 +33,24 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    return _not_yet(args.command)
+    try:
+        if args.command == "build":
+            index = run(load_config(args.config), args.stage)
+            if index:
+                print(f"Open {index}")
+            return 0
+        if args.command == "validate":
+            cfg = load_config(args.config)
+            print(f"{cfg.path}: configuration is valid")
+            print(f"  reference: {cfg.reference.name}")
+            for c in cfg.comparisons:
+                print(f"  comparison: {c.name}")
+            return 0
+        print(f"ocb {args.command}: not implemented yet.", file=sys.stderr)
+        return 2
+    except ConfigError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":
