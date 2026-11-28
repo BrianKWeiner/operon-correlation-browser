@@ -235,11 +235,19 @@ def search_pfam(
                 ali = dom.alignment
                 raw[key].append(
                     Domain(
-                        gene=gene, length=length, pfam_acc=acc, pfam_name=name,
-                        description=desc, clan=clans.get(acc, ""),
-                        start=dom.env_from, end=dom.env_to,
-                        hmm_start=ali.hmm_from, hmm_end=ali.hmm_to, hmm_length=hmm.M,
-                        score=dom.score, evalue=dom.i_evalue,
+                        gene=gene,
+                        length=length,
+                        pfam_acc=acc,
+                        pfam_name=name,
+                        description=desc,
+                        clan=clans.get(acc, ""),
+                        start=dom.env_from,
+                        end=dom.env_to,
+                        hmm_start=ali.hmm_from,
+                        hmm_end=ali.hmm_to,
+                        hmm_length=hmm.M,
+                        score=dom.score,
+                        evalue=dom.i_evalue,
                     )  # fmt: skip
                 )
     out = {}

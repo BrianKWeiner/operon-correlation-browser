@@ -26,6 +26,7 @@ classifiers = [
 [project.optional-dependencies]
 dev = ["pytest>=7", "ruff>=0.4"]
 viewer-test = ["playwright>=1.40"]
+annotate = ["pyhmmer>=0.12"]
 
 [project.scripts]
 ocb = "ocb.cli:main"
