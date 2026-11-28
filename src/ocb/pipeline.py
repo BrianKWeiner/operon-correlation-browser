@@ -120,7 +120,7 @@ def stage_correlate(cfg: Config, log=print) -> None:
     k = cfg.max_genes_in_view - 1
     aliases = {a: g.id for r in reps for g in r.genes for a in g.aliases}
     for d in datasets:
-        bands, stats = {}, {}
+        bands, stats, values, value_genes, sample_ids = {}, {}, [], [], []
         for r in reps:
             ids = [g.id for g in r.genes]
             circular = r.topology == "circular"
@@ -136,6 +136,9 @@ def stage_correlate(cfg: Config, log=print) -> None:
                 raise ConfigError(f"{cfg.path}: expression {d['key']}: {exc}") from exc
             minimum = int(d.get("min_shared_samples", 10))
             bands[r.id] = correlation.pearson_band(mat, k, circular, minimum)
+            values.append(mat.astype("float32"))
+            value_genes += ids
+            sample_ids = rep.pop("sample_ids")
             stats = rep
             unmatched = cfg.work_dir / f"{d['key']}.unmatched_ids.txt"
             unmatched.write_text("\n".join(rep["unmatched"]) + ("\n" if rep["unmatched"] else ""))
@@ -148,8 +151,77 @@ def stage_correlate(cfg: Config, log=print) -> None:
                 log(f"[correlate] warning: under 80% of rows matched; check identifiers "
                     f"(unmatched list in {unmatched.name})")  # fmt: skip
         stats.pop("unmatched", None)
+        if values:  # normalized values per sample, for the viewer's scatter plots
+            import numpy as np
+
+            np.savez_compressed(
+                cfg.work_dir / f"{d['key']}.values.npz",
+                values=np.vstack(values), genes=np.array(value_genes),
+                samples=np.array(sample_ids),
+            )  # fmt: skip
         out = {"k": k, "bands": bands, "stats": stats}
         (cfg.work_dir / f"{d['key']}.band.json").write_text(json.dumps(out))
+
+
+SCATTER_CHUNK = 100  # genes per on-demand file
+
+
+def write_scatter_data(cfg: Config, d: dict, log=print) -> dict | None:
+    """Per-sample values for the scatter plot, as small files loaded on demand.
+
+    Values are quantized to int8 (scale chosen so the 99.9th percentile of |value|
+    maps to 127; -128 means missing) and base64-encoded, one file per 100 genes,
+    each a script calling window.OCB_EXPR_CHUNK so it also works from file://.
+    """
+    import base64
+
+    import numpy as np
+
+    path = cfg.work_dir / f"{d['key']}.values.npz"
+    if not path.exists() or d.get("scatter") is False:
+        return None
+    z = np.load(path)
+    vals, genes, samples = z["values"], [str(g) for g in z["genes"]], [str(s) for s in z["samples"]]
+    finite = np.abs(vals[np.isfinite(vals)])
+    clip = float(np.percentile(finite, 99.9)) if finite.size else 1.0
+    scale = 127.0 / clip if clip > 0 else 1.0
+    q = np.where(np.isfinite(vals), np.clip(np.round(vals * scale), -127, 127), -128).astype(
+        np.int8
+    )
+    outdir = cfg.output / "expr" / d["key"]
+    outdir.mkdir(parents=True, exist_ok=True)
+    for f in outdir.glob("chunk_*.js"):
+        f.unlink()
+    for c in range(0, len(genes), SCATTER_CHUNK):
+        b64 = base64.b64encode(q[c : c + SCATTER_CHUNK].tobytes()).decode()
+        (outdir / f"chunk_{c // SCATTER_CHUNK:04d}.js").write_text(
+            f'window.OCB_EXPR_CHUNK("{d["key"]}",{c // SCATTER_CHUNK},"{b64}");\n'
+        )
+    meta = {"ids": samples, "gse": [""] * len(samples), "title": [""] * len(samples),
+            "category": [0] * len(samples), "categories": ["All samples"]}  # fmt: skip
+    if d.get("categories"):
+        import pandas as pd
+
+        cpath = (cfg.path.parent / d["categories"]).resolve()
+        ct = pd.read_csv(cpath, sep="\t", index_col=0, dtype=str).fillna("")
+        ct = ct.reindex(samples).fillna("")
+        cats = sorted(c for c in ct["category"].unique() if c) if "category" in ct else []
+        if cats:
+            idx = {c: i for i, c in enumerate(cats)}
+            meta["categories"] = cats + (["Uncategorized"] if (ct["category"] == "").any() else [])
+            meta["category"] = [idx.get(c, len(cats)) for c in ct["category"]]
+        for col in ("gse", "title"):
+            if col in ct:
+                meta[col] = list(ct[col])
+        missing = int((ct.get("category", pd.Series([""])) == "").sum())
+        if missing:
+            log(f"[bundle] {d['key']}: {missing} samples have no category in {cpath.name}")
+    (outdir / "samples.js").write_text(
+        f'window.OCB_SAMPLES("{d["key"]}",{json.dumps(meta, separators=(",", ":"))});\n'
+    )
+    log(f"[bundle] {d['key']}: scatter data for {len(genes)} genes x {len(samples)} samples")
+    return {"chunk": SCATTER_CHUNK, "scale": scale, "genes": genes, "n_samples": len(samples),
+            "path": f"expr/{d['key']}"}  # fmt: skip
 
 
 def _read_orthologs(cfg: Config) -> dict[str, dict[str, str]]:
@@ -189,7 +261,9 @@ def stage_bundle(cfg: Config, log=print) -> Path:
             continue
         band = json.loads(path.read_text())
         st = band.get("stats") or {}
+        entry_scatter = write_scatter_data(cfg, d, log)
         corr.append({
+            "scatter": entry_scatter,
             "key": d["key"], "name": d["name"], "source": str(d.get("source", "")),
             "k": band["k"], "bands": band["bands"],
             "samples": st.get("samples"), "genes_with_data": st.get("genes_with_data"),

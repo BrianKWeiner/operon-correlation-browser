@@ -146,3 +146,34 @@ def test_build_end_to_end(tmp_path, gbk, capsys):
     assert main(["build", str(cfg), "--stage", "bundle"]) == 0
     out = capsys.readouterr().out
     assert "Other: 2 orthologs" in out
+
+
+def test_build_with_expression_writes_scatter_data(tmp_path, gbk):
+    (tmp_path / "orth.tsv").write_text("reference\tother\n")
+    ids = ["T_RS1", "T_RS2", "T_RS3", "T_RS5", "T_RS6"]
+    cols = [f"s{i}" for i in range(8)]
+    rows = [
+        "\t".join([g] + [str((i * 7 + j * 3) % 5) for j in range(8)]) for i, g in enumerate(ids)
+    ]
+    (tmp_path / "e.tsv").write_text("gene\t" + "\t".join(cols) + "\n" + "\n".join(rows) + "\n")
+    (tmp_path / "s.tsv").write_text("gsm\tgse\n" + "".join(f"s{i}\tG{i // 4}\n" for i in range(8)))
+    (tmp_path / "c.tsv").write_text(
+        "sample\tgse\tcategory\ttitle\n"
+        + "".join(f"s{i}\tG{i // 4}\t{'AB'[i % 2]}\tt{i}\n" for i in range(8))
+    )
+    extra = (
+        "orthology: {table: orth.tsv}\n"
+        "expression:\n"
+        "  - {key: ex, name: Ex, matrix: e.tsv, samples: s.tsv, center_by: gse, scale: zscore,\n"
+        "     min_group_size: 3, min_shared_samples: 3, categories: c.tsv}\n"
+    )
+    assert main(["build", str(_config(tmp_path, gbk, extra))]) == 0
+    site = tmp_path / "site"
+    assert (
+        (site / "expr" / "ex" / "chunk_0000.js")
+        .read_text()
+        .startswith('window.OCB_EXPR_CHUNK("ex",0,')
+    )
+    samples = (site / "expr" / "ex" / "samples.js").read_text()
+    assert '"categories":["A","B"]' in samples and '"title":["t0"' in samples
+    assert '"scatter":{"chunk":100' in (site / "data.js").read_text()

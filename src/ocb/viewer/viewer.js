@@ -508,7 +508,8 @@
         hover(p, function () {
           if (d === 0) return "<b>" + esc(ga.id) + "</b> with itself" + (r === null ? ": no expression data" : "");
           return "<b>" + esc(ga.id) + "</b> &times; <b>" + esc(gb.id) + "</b><br>Pearson r = " +
-            (r === null ? "no data" : r.toFixed(3)) + " <span class='dim'>(" + esc(corrSet.name) + ")</span>";
+            (r === null ? "no data" : r.toFixed(3)) + " <span class='dim'>(" + esc(corrSet.name) + ")</span>" +
+            (corrSet.scatter ? "<br><span class='dim'>click for scatter plot</span>" : "");
         }, function () {
           highlightGenes(view, [ga.id, gb.id], true);
           [a, b].forEach(function (c) {
@@ -520,6 +521,7 @@
             el("polyline", { points: pts, fill: "none", stroke: "#fff", "stroke-width": 1.2, "stroke-dasharray": "3,2" }, guides);
           });
         }, function () { highlightGenes(view, [ga.id, gb.id], false); guides.innerHTML = ""; });
+        if (d > 0) p.addEventListener("click", function () { openScatter(ga, gb, r); });
       }
     }
 
@@ -741,6 +743,178 @@
       "<b>Input files</b>" + list(meta.inputs || []) +
       "<b>Citations</b>" + list(meta.citations || []);
   }
+
+
+  // ---- Scatter plot of two genes across samples -------------------------------
+  // Per-sample values are loaded on demand from expr/<dataset>/ (script files, so this
+  // also works from file://): samples.js once, then one chunk file per 100 genes.
+  const CATEGORY_COLORS = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b",
+    "#e377c2", "#17becf", "#bcbd22", "#393b79", "#e7ba52", "#637939", "#ad494a", "#6b6ecf"];
+  const GREY_CATEGORY = /^(other|uncategorized|all samples)/i;
+  function categoryColors(names) {
+    // Grey is reserved for catch-all categories so it never stands for a real condition.
+    let j = 0;
+    return names.map(function (n) { return GREY_CATEGORY.test(n) ? "#9a9a9a" : CATEGORY_COLORS[j++ % CATEGORY_COLORS.length]; });
+  }
+  const exprStore = {};   // dataset -> {samples, chunks: {idx: Int8Array}, waiting: {}}
+  function store(ds) { return exprStore[ds] || (exprStore[ds] = { samples: null, chunks: {}, waiting: {} }); }
+  function loadScript(src, key, ds, cb) {
+    const st = store(ds);
+    if (st.waiting[key]) { st.waiting[key].push(cb); return; }
+    st.waiting[key] = [cb];
+    const s = document.createElement("script");
+    s.src = src;
+    s.onerror = function () { const w = st.waiting[key]; delete st.waiting[key]; w.forEach(function (f) { f(new Error("could not load " + src)); }); };
+    document.head.appendChild(s);
+  }
+  function settle(ds, key) {
+    const st = store(ds), w = st.waiting[key] || [];
+    delete st.waiting[key];
+    w.forEach(function (f) { f(null); });
+  }
+  window.OCB_SAMPLES = function (ds, meta) { store(ds).samples = meta; settle(ds, "samples"); };
+  window.OCB_EXPR_CHUNK = function (ds, idx, b64) {
+    const bin = atob(b64), arr = new Int8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i) << 24 >> 24;
+    store(ds).chunks[idx] = arr;
+    settle(ds, "chunk" + idx);
+  };
+  function geneValues(set, geneId, cb) {
+    const sc = set.scatter, st = store(set.key);
+    if (!sc.index) { sc.index = new Map(sc.genes.map(function (g, i) { return [g, i]; })); }
+    const gi = sc.index.get(geneId);
+    if (gi === undefined) { cb(null); return; }
+    const ci = Math.floor(gi / sc.chunk), off = (gi % sc.chunk) * sc.n_samples;
+    const done = function (err) {
+      if (err) { cb(null, err); return; }
+      const raw = st.chunks[ci], out = new Float32Array(sc.n_samples);
+      for (let k = 0; k < sc.n_samples; k++) { const v = raw[off + k]; out[k] = v === -128 ? NaN : v / sc.scale; }
+      cb(out);
+    };
+    if (st.chunks[ci]) done(null);
+    else loadScript(sc.path + "/chunk_" + String(ci).padStart(4, "0") + ".js", "chunk" + ci, set.key, done);
+  }
+  function samplesMeta(set, cb) {
+    const st = store(set.key);
+    if (st.samples) cb(null); else loadScript(set.scatter.path + "/samples.js", "samples", set.key, cb);
+  }
+  function pearson(x, y, mask) {
+    let n = 0, sx = 0, sy = 0;
+    for (let i = 0; i < x.length; i++) if (mask(i)) { n++; sx += x[i]; sy += y[i]; }
+    if (n < 3) return null;
+    const mx = sx / n, my = sy / n;
+    let sxy = 0, sxx = 0, syy = 0;
+    for (let i = 0; i < x.length; i++) if (mask(i)) {
+      const dx = x[i] - mx, dy = y[i] - my; sxy += dx * dy; sxx += dx * dx; syy += dy * dy;
+    }
+    return sxx > 0 && syy > 0 ? sxy / Math.sqrt(sxx * syy) : null;
+  }
+
+  function openScatter(ga, gb, r) {
+    const set = corrSet;
+    if (!set.scatter) return;
+    const panel = document.getElementById("scatter");
+    const body = document.getElementById("scatter-body");
+    document.getElementById("scatter-title").innerHTML = "<b>" + esc(ga.id) + "</b>" + (ga.name ? " (" + esc(ga.name) + ")" : "") +
+      " vs <b>" + esc(gb.id) + "</b>" + (gb.name ? " (" + esc(gb.name) + ")" : "") +
+      " &nbsp; <span class='dim'>Pearson r = " + (r === null ? "no data" : r.toFixed(3)) + ", " + esc(set.name) + "</span>";
+    body.innerHTML = "<p class='dim'>Loading expression values&hellip;</p>";
+    panel.hidden = false;
+    let x = null, y = null, pending = 3, failed = null;
+    const step = function (err) { if (err) failed = err; if (--pending === 0) drawScatter(set, ga, gb, x, y, failed); };
+    samplesMeta(set, step);
+    geneValues(set, ga.id, function (v, err) { x = v; step(err); });
+    geneValues(set, gb.id, function (v, err) { y = v; step(err); });
+  }
+
+  function drawScatter(set, ga, gb, x, y, err) {
+    const body = document.getElementById("scatter-body");
+    const meta = store(set.key).samples;
+    if (err || !x || !y || !meta) {
+      body.innerHTML = "<p>Per-sample values are not available for this gene pair" + (err ? " (" + esc(err.message) + ")" : "") + ".</p>";
+      return;
+    }
+    body.innerHTML = "";
+    const hidden = new Set();
+    const colors = categoryColors(meta.categories);
+    const W = 440, H = 440, M = 46;
+    const ok = function (i) { return !isNaN(x[i]) && !isNaN(y[i]); };
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < x.length; i++) if (ok(i)) { lo = Math.min(lo, x[i], y[i]); hi = Math.max(hi, x[i], y[i]); }
+    const pad = (hi - lo) * 0.04 || 1; lo -= pad; hi += pad;
+    const sx = function (v) { return M + (v - lo) / (hi - lo) * (W - M - 10); };
+    const sy = function (v) { return H - M - (v - lo) / (hi - lo) * (H - M - 10); };
+    const wrap = document.createElement("div"); wrap.className = "scatter-wrap"; body.appendChild(wrap);
+    const svg = el("svg", { width: W, height: H, class: "scatter-svg" });
+    wrap.appendChild(svg);
+    const legend = document.createElement("div"); legend.className = "scatter-legend"; wrap.appendChild(legend);
+    const note = document.createElement("p"); note.className = "dim scatter-note"; body.appendChild(note);
+
+    function draw() {
+      svg.innerHTML = "";
+      // axes and ticks (same scale on both axes, so the diagonal means equal change)
+      el("line", { x1: M, y1: H - M, x2: W - 10, y2: H - M, stroke: "#999" }, svg);
+      el("line", { x1: M, y1: 10, x2: M, y2: H - M, stroke: "#999" }, svg);
+      el("line", { x1: sx(lo), y1: sy(lo), x2: sx(hi), y2: sy(hi), stroke: "#ddd", "stroke-dasharray": "4,3" }, svg);
+      const step = Math.max(0.5, Math.ceil((hi - lo) / 6));
+      for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+        el("text", { x: sx(v), y: H - M + 14, "text-anchor": "middle", "font-size": 10, fill: "#666" }, svg).textContent = v;
+        el("text", { x: M - 6, y: sy(v) + 3, "text-anchor": "end", "font-size": 10, fill: "#666" }, svg).textContent = v;
+      }
+      el("text", { x: (M + W) / 2, y: H - 10, "text-anchor": "middle", "font-size": 12 }, svg).textContent = ga.id + (ga.name ? " (" + ga.name + ")" : "");
+      const yl = el("text", { x: 14, y: (H - M) / 2, "text-anchor": "middle", "font-size": 12, transform: "rotate(-90 14 " + (H - M) / 2 + ")" }, svg);
+      yl.textContent = gb.id + (gb.name ? " (" + gb.name + ")" : "");
+      const pts = el("g", {}, svg);
+      for (let i = 0; i < x.length; i++) {
+        if (!ok(i) || hidden.has(meta.category[i])) continue;
+        const c = el("circle", { cx: sx(x[i]), cy: sy(y[i]), r: 2.6, fill: colors[meta.category[i]], "fill-opacity": 0.7 }, pts);
+        c.dataset.i = i;
+      }
+      const shown = function (i) { return ok(i) && !hidden.has(meta.category[i]); };
+      const rv = pearson(x, y, shown);
+      let n = 0; for (let i = 0; i < x.length; i++) if (shown(i)) n++;
+      note.textContent = "Values are as used for the correlation (" + (set.source || set.name) +
+        "). Shown: " + n + " samples, r = " + (rv === null ? "n/a" : rv.toFixed(3)) +
+        ". Click a category to hide or show it; the r in each row is within that category alone.";
+    }
+    svg.addEventListener("mousemove", function (e) {
+      const t = e.target;
+      if (t.tagName !== "circle") { hideTip(); return; }
+      const i = +t.dataset.i;
+      showTip(e, "<b>" + esc(meta.ids[i]) + "</b> " + esc(meta.gse[i] || "") + "<br>" + esc(meta.title[i] || "") +
+        "<br><span class='dim'>" + esc(meta.categories[meta.category[i]]) + "</span><br>" +
+        esc(ga.id) + ": " + x[i].toFixed(2) + ", " + esc(gb.id) + ": " + y[i].toFixed(2));
+    });
+    svg.addEventListener("mouseleave", hideTip);
+
+    // Legend: one row per category with its count and within-category r.
+    const rows = meta.categories.map(function (name, k) {
+      const inCat = function (i) { return ok(i) && meta.category[i] === k; };
+      let n = 0; for (let i = 0; i < x.length; i++) if (inCat(i)) n++;
+      return { k: k, name: name, n: n, r: pearson(x, y, inCat) };
+    }).filter(function (row) { return row.n > 0; }).sort(function (a, b) { return b.n - a.n; });
+    const head = document.createElement("div"); head.className = "legend-head";
+    head.innerHTML = "<span>Condition</span><span>n</span><span>r</span>";
+    legend.appendChild(head);
+    rows.forEach(function (row) {
+      const item = document.createElement("button");
+      item.type = "button"; item.className = "legend-row";
+      item.innerHTML = "<span class='sw' style='background:" + colors[row.k] + "'></span>" +
+        "<span class='nm'>" + esc(row.name) + "</span><span class='num'>" + row.n + "</span><span class='num'>" +
+        (row.r === null ? "&ndash;" : row.r.toFixed(2)) + "</span>";
+      item.addEventListener("click", function () {
+        if (hidden.has(row.k)) hidden.delete(row.k); else hidden.add(row.k);
+        item.classList.toggle("off", hidden.has(row.k));
+        draw();
+      });
+      legend.appendChild(item);
+    });
+    draw();
+  }
+  function closeScatter() { document.getElementById("scatter").hidden = true; hideTip(); }
+  document.getElementById("scatter-close").addEventListener("click", closeScatter);
+  document.getElementById("scatter").addEventListener("click", function (e) { if (e.target.id === "scatter") closeScatter(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeScatter(); });
 
   // ---- Navigation and search ------------------------------------------------
   function move(step) {

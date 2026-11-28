@@ -150,6 +150,7 @@ def load_expression(
         "rows_unmatched": len(unmatched),
         "unmatched": unmatched,
         "samples": int(df.shape[1]),
+        "sample_ids": [str(c) for c in df.columns],
         "genes_with_data": with_data,
         "genes_total": len(gene_ids),
     }

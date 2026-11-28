@@ -70,3 +70,22 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
 }
 #tip b { color: #000; }
 #tip .dim { color: #777; }
+
+/* Scatter plot dialog */
+#scatter { position: fixed; inset: 0; background: rgba(0,0,0,0.35); z-index: 5; display: flex; align-items: center; justify-content: center; }
+#scatter[hidden] { display: none; }
+#scatter-box { background: #fff; border-radius: 6px; padding: 14px 18px; box-shadow: 0 4px 24px rgba(0,0,0,0.3); max-width: 96vw; max-height: 94vh; overflow: auto; position: relative; }
+#scatter-close { position: absolute; top: 6px; right: 10px; border: 0; background: none; font-size: 22px; cursor: pointer; color: #666; }
+#scatter-title { margin: 0 30px 8px 0; }
+.scatter-wrap { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.scatter-legend { display: grid; grid-template-columns: 1fr; gap: 2px; min-width: 300px; }
+.legend-head, .legend-row { display: grid; grid-template-columns: 14px 1fr 50px 50px; gap: 6px; align-items: center; font-size: 12px; text-align: left; }
+.legend-head { grid-template-columns: 1fr 50px 50px; padding-left: 20px; color: #777; font-weight: bold; }
+.legend-row { border: 0; background: none; padding: 3px 2px; cursor: pointer; border-radius: 3px; font-family: inherit; }
+.legend-row:hover { background: #f2f2f2; }
+.legend-row.off { opacity: 0.35; }
+.legend-row .sw { width: 12px; height: 12px; border-radius: 50%; }
+.legend-row .num { text-align: right; font-variant-numeric: tabular-nums; }
+.scatter-note { max-width: 780px; font-size: 11px; color: #777; }
+.dim { color: #777; }
+.diamond { cursor: pointer; }

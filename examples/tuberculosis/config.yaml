@@ -72,4 +72,5 @@ expression:
     scale: zscore
     min_group_size: 3
     min_shared_samples: 10
+    categories: data/expression_microarray_categories.tsv   # from categorize_samples.py
     source: "Public M. tuberculosis H37Rv microarray series from NCBI GEO, values as deposited, z-scored per gene within each series"
