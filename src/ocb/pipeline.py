@@ -438,6 +438,7 @@ def stage_bundle(cfg: Config, log=print, public: bool = False) -> Path:
         corr.append({
             "scatter": entry_scatter,
             "key": d["key"], "name": d["name"], "source": str(d.get("source", "")),
+            "short_name": str(d.get("short_name") or d["name"]),
             "k": band["k"], "bands": band["bands"],
             "samples": st.get("samples"), "genes_with_data": st.get("genes_with_data"),
         })  # fmt: skip

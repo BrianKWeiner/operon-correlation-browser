@@ -228,6 +228,15 @@
     return stops[stops.length - 1][1];
   }
   function diamondFill(r) { return r === null || r === undefined ? "url(#nodata)" : rampColor(r); }
+  /** Color of the reference gene shown at a column. Colors follow genes, not columns, so a
+   *  gene keeps its color when the view moves: the gene's position along the replicon
+   *  (unwrapped from the center, so the window stays distinct across the origin) picks the
+   *  palette entry. Any 15 consecutive genes get 15 different colors. */
+  const PAL_N = Math.max(15, N);
+  function colColor(col) {
+    const k = ((state.center + col - HALF) % PAL_N + PAL_N) % PAL_N;
+    return GENE_PALETTE[k % GENE_PALETTE.length];
+  }
   function tileX(col) { return X0 + col * PITCH + GAP / 2; }
   function centerX(col) { return X0 + col * PITCH + PITCH / 2; }
 
@@ -631,6 +640,7 @@
     const clip = el("clipPath", { id: "tri-clip" }, svg.querySelector("defs"));
     el("rect", { x: X0, y: triTop - 4, width: N * PITCH, height: selfY - triTop + 4 }, clip);
     drawKey(svg, triTop, selfY);
+    renderDatasetSwitch();
     const tri = el("g", { "clip-path": "url(#tri-clip)" }, svg);
     const guides = el("g", { "pointer-events": "none" }, svg);
     geneNodes = [];
@@ -689,7 +699,7 @@
     view.cols.forEach(function (i, c) {
       if (i === null) return;
       const g = rep.genes[i];
-      const node = drawGene(svg, g, c, geneY, GENE_PALETTE[c % GENE_PALETTE.length], g.strand === "+", "gene" + (c === HALF ? " center" : ""));
+      const node = drawGene(svg, g, c, geneY, colColor(c), g.strand === "+", "gene" + (c === HALF ? " center" : ""));
       node.setAttribute("tabindex", "0");
       node.setAttribute("role", "button");
       node.setAttribute("aria-label", g.id + (g.name ? " " + g.name : "") + ", " + (g.product || "") + ", " +
@@ -796,7 +806,7 @@
           const g = rep.genes[i];
           const refId = c.rev.get(g.id);
           const refCol = refId === undefined ? undefined : view.colOf.get(refId);
-          const fill = refCol === undefined ? NO_ORTHOLOG : GENE_PALETTE[refCol % GENE_PALETTE.length];
+          const fill = refCol === undefined ? NO_ORTHOLOG : colColor(refCol);
           const forward = (g.strand === "+") !== reverse;
           const label = prefix && g.id.indexOf(prefix) === 0 ? g.id.slice(prefix.length) : g.id;
           const node = drawGene(svg, g, col, y, fill, forward, "cmp-gene", label);
@@ -830,6 +840,23 @@
   }
 
   // ---- Color key and mini legend, drawn in the triangle's empty upper corners -
+  // Expression dataset switch, over the triangle's top-right corner (shown with 2+ datasets).
+  function renderDatasetSwitch() {
+    const box = document.getElementById("ds-switch");
+    const sets = D.correlations.datasets;
+    box.hidden = sets.length < 2;
+    if (box.hidden) return;
+    box.innerHTML = "";
+    sets.forEach(function (d) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = d.short_name || d.name;
+      b.title = d.name + (d.samples ? " (" + d.samples.toLocaleString() + " samples)" : "") + (d.source ? "\n" + d.source : "");
+      b.setAttribute("aria-pressed", d.key === corrSet.key ? "true" : "false");
+      b.addEventListener("click", function () { state.dataset = d.key; renderOptions(); render(); });
+      box.appendChild(b);
+    });
+  }
   function drawKey(svg, top, bottom) {
     const x = X0 + 30, w = 220, h = 10, y = top + 22;
     const cap = el("text", { x: x, y: y - 6, fill: "#fff", "font-size": 11, "font-weight": "bold" }, svg);
@@ -857,26 +884,6 @@
     const nd = el("text", { x: x + 22, y: y + h + 31, "font-size": 10, fill: "#fff" }, svg);
     nd.textContent = "no expression data";
 
-    // Mini legend: five genes, the triangle, one diamond traced back to its two genes.
-    const m = 5, p = 30, hh = 8, x0 = X0 + N * PITCH - m * p - 16, mb = top + 8 + m * hh + 6;
-    const demo = [[0.9, 0.7, 0.2, -0.2], [0.8, 0.3, 0], [0.4, 0.1], [0.95]];
-    for (let a = 0; a < m; a++) for (let b = a + 1; b < m; b++) {
-      const cx = x0 + (a + b + 1) * p / 2, cy = mb - (b - a) * hh;
-      el("path", { d: "M" + cx + "," + (cy - hh) + "l" + p / 2 + "," + hh + "l" + -p / 2 + "," + hh + "l" + -p / 2 + "," + -hh + "z",
-        fill: rampColor(demo[a][b - a - 1]), stroke: a === 0 && b === 3 ? "#fff" : "none", "stroke-width": 1.5 }, svg);
-    }
-    const cx = x0 + 2 * p, cy = mb - 3 * hh;
-    [0, 3].forEach(function (c) {
-      const gx = x0 + c * p + p / 2;
-      el("polyline", { points: cx + "," + cy + " " + gx + "," + mb + " " + gx + "," + (mb + 8), fill: "none", stroke: "#fff", "stroke-dasharray": "2,2" }, svg);
-    });
-    for (let c = 0; c < m; c++) {
-      el("rect", { x: x0 + c * p + 2, y: mb + 8, width: p - 4, height: 8, fill: GENE_PALETTE[c], stroke: "#333", "stroke-width": 0.6 }, svg);
-    }
-    ["diamond = r of the two genes", "at the ends of its diagonals"].forEach(function (s, k) {
-      const t = el("text", { x: x0 + m * p / 2, y: mb + 30 + k * 12, "text-anchor": "middle", "font-size": 10, fill: "#ddd" }, svg);
-      t.textContent = s;
-    });
   }
 
   // ---- Options and About pop-overs --------------------------------------------
@@ -1082,6 +1089,86 @@
     geneValues(set, gb.id, function (v, err) { y = v; step(err); });
   }
 
+  /**
+   * Which condition classes drive a correlation?
+   * Values are z-scored within each GEO series, so a series contributes to the overall r
+   * only through its own within-series correlation. The unit of evidence is therefore a
+   * block: the samples sharing one series and one class (at least 5 samples). Each block
+   * gives one Fisher-z correlation and one vote. For each class, the statistic is the mean
+   * block z in the class minus the mean in all other blocks; its null distribution comes
+   * from permuting class labels among blocks. Two-sided p, Benjamini-Hochberg across
+   * classes. Calibration on random gene pairs: about 0.5% of class tests reach q < 0.05.
+   * Also reported: each class's share of the summed cross-products (covariance).
+   */
+  const BLOCK_MIN = 5, NPERM = 2000;
+  function driverTest(x, y, ok, meta, seed) {
+    const groups = new Map();
+    let n = 0, mx = 0, my = 0;
+    for (let i = 0; i < x.length; i++) if (ok(i)) { n++; mx += x[i]; my += y[i]; }
+    if (n < 10) return null;
+    mx /= n; my /= n;
+    const share = new Map(); let total = 0;
+    for (let i = 0; i < x.length; i++) {
+      if (!ok(i)) continue;
+      const k = meta.category[i], key = (meta.gse[i] || meta.ids[i]) + "|" + k;
+      if (!groups.has(key)) groups.set(key, { k: k, idx: [] });
+      groups.get(key).idx.push(i);
+      const c = (x[i] - mx) * (y[i] - my); total += c; share.set(k, (share.get(k) || 0) + c);
+    }
+    const labels = [], zs = [];
+    groups.forEach(function (g) {
+      if (g.idx.length < BLOCK_MIN) return;
+      const xs = g.idx.map(function (i) { return x[i]; }), ys = g.idx.map(function (i) { return y[i]; });
+      const r = pearson(xs, ys, function () { return true; });
+      if (r === null) return;
+      labels.push(g.k); zs.push(Math.atanh(Math.max(-0.999, Math.min(0.999, r))));
+    });
+    const m = zs.length;
+    if (m < 4) return null;
+    const sumAll = zs.reduce(function (a, b) { return a + b; }, 0);
+    const cats = Array.from(new Set(labels));
+    const obs = new Map();
+    cats.forEach(function (k) {
+      let s = 0, c = 0;
+      labels.forEach(function (l, j) { if (l === k) { s += zs[j]; c++; } });
+      if (c >= 2 && m - c >= 2) obs.set(k, { c: c, d: s / c - (sumAll - s) / (m - c), zc: s / c, zr: (sumAll - s) / (m - c) });
+    });
+    // Seeded generator so the same pair always gives the same p-values.
+    let st = seed >>> 0 || 1;
+    const rand = function () { st ^= st << 13; st ^= st >>> 17; st ^= st << 5; return (st >>> 0) / 4294967296; };
+    const exceed = new Map(); obs.forEach(function (_, k) { exceed.set(k, 0); });
+    const perm = zs.slice();
+    for (let p = 0; p < NPERM; p++) {
+      for (let j = m - 1; j > 0; j--) { const t = Math.floor(rand() * (j + 1)), v = perm[j]; perm[j] = perm[t]; perm[t] = v; }
+      // A random class of size c is the first c entries of the shuffled list.
+      const prefix = [0]; for (let j = 0; j < m; j++) prefix.push(prefix[j] + perm[j]);
+      obs.forEach(function (o, k) {
+        const s = prefix[o.c], d = s / o.c - (sumAll - s) / (m - o.c);
+        if (Math.abs(d) >= Math.abs(o.d) - 1e-12) exceed.set(k, exceed.get(k) + 1);
+      });
+    }
+    const res = new Map();
+    obs.forEach(function (o, k) {
+      res.set(k, { p: (exceed.get(k) + 1) / (NPERM + 1), d: o.d, blocks: o.c, rBlocks: Math.tanh(o.zc), rRest: Math.tanh(o.zr),
+        covShare: total ? share.get(k) / total : null });
+    });
+    const tested = Array.from(res.keys()).sort(function (a, b) { return res.get(a).p - res.get(b).p; });
+    let prev = 1;
+    for (let j = tested.length - 1; j >= 0; j--) {
+      const r = res.get(tested[j]);
+      prev = Math.min(prev, r.p * tested.length / (j + 1));
+      r.q = prev;
+    }
+    return { classes: res, nBlocks: m, nPerm: NPERM };
+  }
+  function vsRest(t) {
+    if (!t) return "<span class='num vs'>&ndash;</span>";
+    const sig = stars(t.q);
+    if (!sig) return "<span class='num vs dim'>ns</span>";
+    return "<span class='num vs " + (t.d > 0 ? "up" : "down") + "'>" + (t.d > 0 ? "\u25b2" : "\u25bc") + sig + "</span>";
+  }
+  function stars(q) { return q < 0.001 ? "***" : q < 0.01 ? "**" : q < 0.05 ? "*" : ""; }
+
   function drawScatter(set, ga, gb, x, y, err) {
     const body = document.getElementById("scatter-body");
     const meta = store(set.key).samples;
@@ -1115,6 +1202,10 @@
       return { k: k, name: name, n: n, r: r, ci: fisherCI(r, n) };
     }).filter(function (row) { return row.n > 0; }).sort(function (a, b) { return b.n - a.n; });
     const drawOrder = rows.map(function (row) { return row.k; });
+    let seed = 0;
+    (ga.id + "|" + gb.id).split("").forEach(function (ch) { seed = (seed * 31 + ch.charCodeAt(0)) | 0; });
+    const drv = driverTest(x, y, ok, meta, seed);
+    rows.forEach(function (row) { row.t = drv ? drv.classes.get(row.k) : null; });
 
     function draw() {
       svg.innerHTML = "";
@@ -1171,8 +1262,28 @@
       const t = el("text", { x: fx(v), y: 11, "text-anchor": "middle", "font-size": 9, fill: "#767676" }, axis);
       t.textContent = v;
     });
-    head.innerHTML = "<span></span><span>Condition class</span><span class='num'>n</span><span class='num'>r</span>";
+    head.innerHTML = "<span></span><span>Condition class</span><span class='num'>n</span><span class='num'>r</span><span class='num' title='Class r compared with r in all other samples; block permutation test, BH-adjusted'>vs rest</span>";
     head.appendChild(axis);
+    if (drv) {
+      const sum = document.createElement("p"); sum.className = "drivers";
+      const up = rows.filter(function (r) { return r.t && r.t.q < 0.05 && r.t.d > 0; })
+        .sort(function (a, b) { return (b.t.covShare || 0) - (a.t.covShare || 0); });
+      const down = rows.filter(function (r) { return r.t && r.t.q < 0.05 && r.t.d < 0; });
+      const pct = function (v) { return Math.round(100 * v) + "%"; };
+      if (up.length) {
+        const r0 = up[0];
+        sum.innerHTML = "<b>Driven most by " + esc(r0.name) + "</b>: typical within-series r = " + r0.t.rBlocks.toFixed(2) + " across its " + r0.t.blocks +
+          " series vs " + r0.t.rRest.toFixed(2) + " in other series (q = " + r0.t.q.toPrecision(2) + ")" +
+          (rAll !== null && rAll > 0.2 && r0.t.covShare > 0 ? "; " + pct(r0.t.covShare) + " of the covariance from " + pct(r0.n / nOk) + " of the samples." : ".") +
+          (up.length > 1 ? " Also stronger in: " + up.slice(1).map(function (r) { return esc(r.name); }).join(", ") + "." : "") +
+          (down.length ? " Weaker in: " + down.map(function (r) { return esc(r.name); }).join(", ") + "." : "");
+      } else if (down.length) {
+        sum.innerHTML = "<b>No class is significantly stronger than the rest.</b> Weaker in: " + down.map(function (r) { return esc(r.name); }).join(", ") + ".";
+      } else {
+        sum.innerHTML = "<b>No condition class differs significantly from the rest:</b> the correlation is shared across conditions.";
+      }
+      legend.appendChild(sum);
+    }
     legend.appendChild(head);
     rows.forEach(function (row) {
       const item = document.createElement("button");
@@ -1182,7 +1293,12 @@
       item.title = row.ci ? "r = " + row.r.toFixed(2) + ", 95% interval " + row.ci[0].toFixed(2) + " to " + row.ci[1].toFixed(2) : "too few samples";
       item.innerHTML = "<span class='sw' style='background:" + colors[row.k] + "'></span>" +
         "<span class='nm'>" + esc(row.name) + "</span><span class='num'>" + row.n + "</span><span class='num'>" +
-        (row.r === null ? "&ndash;" : row.r.toFixed(2)) + "</span>";
+        (row.r === null ? "&ndash;" : row.r.toFixed(2)) + "</span>" + vsRest(row.t);
+      if (row.t) {
+        item.title += "\nTypical within-series r: " + row.t.rBlocks.toFixed(2) + " in this class (" + row.t.blocks + " series) vs " + row.t.rRest.toFixed(2) +
+          " in other series; permutation p = " + row.t.p.toPrecision(2) + ", BH q = " + row.t.q.toPrecision(2) +
+          (row.t.covShare !== null ? "\n" + Math.round(100 * row.t.covShare) + "% of the covariance from " + Math.round(100 * row.n / nOk) + "% of the samples" : "");
+      }
       const f = el("svg", { width: FW, height: 14, "aria-hidden": "true" });
       el("line", { x1: fx(0), x2: fx(0), y1: 0, y2: 14, stroke: "#ccc" }, f);
       if (rAll !== null) el("line", { x1: fx(rAll), x2: fx(rAll), y1: 0, y2: 14, stroke: "#999", "stroke-dasharray": "2,2" }, f);
@@ -1205,7 +1321,10 @@
     acts.appendChild(document.createTextNode("Click classes to highlight them; the rest turn grey. Bars: 95% interval; dashed line: r over all samples."));
     legend.appendChild(acts);
     note.textContent = nOk.toLocaleString() + " of " + meta.ids.length.toLocaleString() + " samples have values for both genes; r recomputed from the stored 8-bit values = " +
-      (rAll === null ? "n/a" : rAll.toFixed(3)) + ". Values are as used for the correlation (" + (set.source || set.name) + "). Grey rows: fewer than 20 samples, wide interval.";
+      (rAll === null ? "n/a" : rAll.toFixed(3)) + ". Values are as used for the correlation (" + (set.source || set.name) + "). Grey rows: fewer than 20 samples, wide interval." +
+      (drv ? " \u25b2/\u25bc: class r higher/lower than in all other samples; * q < 0.05, ** < 0.01, *** < 0.001, ns not significant. " +
+        "Test: each block of at least " + BLOCK_MIN + " samples sharing a GEO series and class gives one within-series r (" + drv.nBlocks +
+        " blocks here); class labels permuted among blocks, " + drv.nPerm + " permutations, Benjamini-Hochberg across classes. On random gene pairs about 0.5% of class tests reach q < 0.05." : "");
     draw();
   }
   dlg.addEventListener("close", function () {

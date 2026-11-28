@@ -66,6 +66,7 @@ orthology:
 expression:
   - key: microarray
     name: GEO microarray compendium
+    short_name: Microarray
     matrix: data/expression_microarray.tsv.gz
     samples: data/expression_microarray_samples.tsv
     center_by: gse
