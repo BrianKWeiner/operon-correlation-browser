@@ -79,6 +79,7 @@ expression:
 # Order: odd-numbered sets go below the gene row, even-numbered above (split layout).
 operon_sets:
   - key: remap_exp
+    redistribute: false   # REMap supplement carries no reuse licence
     pmid: 27450008
     name: REMap (exp)
     file: data/operons/remap2016.tsv
@@ -95,6 +96,7 @@ operon_sets:
     file: data/operons/uplekar2013.tsv
     source: "Uplekar et al. 2013, Nucleic Acids Res 41:961 (RNA-seq with RNA polymerase/NusA ChIP-seq). CC BY-NC."
   - key: remap_stat
+    redistribute: false   # REMap supplement carries no reuse licence
     pmid: 27450008
     name: REMap (stat)
     file: data/operons/remap2016.tsv

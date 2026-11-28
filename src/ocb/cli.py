@@ -21,6 +21,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_build = sub.add_parser("build", help="Run all stages and write the site.")
     p_build.add_argument("config", help="Path to the YAML configuration file.")
     p_build.add_argument("--stage", choices=STAGES, help="Re-run only this stage.")
+    p_build.add_argument(
+        "--public",
+        action="store_true",
+        help="Leave out data sets marked 'redistribute: false' (for a public web site).",
+    )
+    p_build.add_argument("--output", help="Write the site here instead of the configured output.")
 
     p_val = sub.add_parser("validate", help="Check inputs and report identifier match rates.")
     p_val.add_argument("config", help="Path to the YAML configuration file.")
@@ -35,7 +41,13 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         if args.command == "build":
-            index = run(load_config(args.config), args.stage)
+            cfg = load_config(args.config)
+            if args.output:
+                import dataclasses
+                from pathlib import Path
+
+                cfg = dataclasses.replace(cfg, output=Path(args.output).resolve())
+            index = run(cfg, args.stage, public=args.public)
             if index:
                 print(f"Open {index}")
             return 0

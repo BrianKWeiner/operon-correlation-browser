@@ -222,3 +222,28 @@ def test_annotate_stage_skips_or_reuses(tmp_path, gbk):
     cfg_path.write_text(bad)
     with pytest.raises(ConfigError, match="bogus"):
         stage_annotate(load_config(cfg_path), logs.append)
+
+
+def test_public_build_leaves_out_private_sets(tmp_path, gbk):
+    (tmp_path / "orth.tsv").write_text("reference\tother\n")
+    (tmp_path / "ops.tsv").write_text("gene\toperon\nT_RS1\tu1\nT_RS2\tu1\n")
+    extra = (
+        "orthology: {table: orth.tsv}\n"
+        "operon_sets:\n"
+        "  - {key: open, name: Open, file: ops.tsv, pmid: 17652327}\n"
+        "  - {key: closed, name: Closed, file: ops.tsv, redistribute: false}\n"
+    )
+    cfg = _config(tmp_path, gbk, extra)
+    assert main(["build", str(cfg)]) == 0
+    assert (
+        main(
+            ["build", str(cfg), "--stage", "bundle", "--public", "--output", str(tmp_path / "pub")]
+        )
+        == 0
+    )
+    full = (tmp_path / "site" / "data.js").read_text()
+    pub = (tmp_path / "pub" / "data.js").read_text()
+    assert '"key":"closed"' in full.replace(" ", "") and '"key":"closed"' not in pub.replace(
+        " ", ""
+    )
+    assert "pubmed.ncbi.nlm.nih.gov/17652327" in pub

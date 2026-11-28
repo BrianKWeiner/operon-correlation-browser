@@ -21,7 +21,7 @@ from ocb.ingest import Replicon, read_genome, read_tables, write_tables
 STAGES = ("ingest", "orthology", "annotate", "correlate", "operons", "bundle")
 
 
-def run(cfg: Config, stage: str | None = None, log=print) -> Path | None:
+def run(cfg: Config, stage: str | None = None, log=print, public: bool = False) -> Path | None:
     stages = [stage] if stage else list(STAGES)
     index = None
     for s in stages:
@@ -36,7 +36,7 @@ def run(cfg: Config, stage: str | None = None, log=print) -> Path | None:
         elif s == "operons":
             stage_operons(cfg, log)
         elif s == "bundle":
-            index = stage_bundle(cfg, log)
+            index = stage_bundle(cfg, log, public=public)
         else:
             log(f"[{s}] not implemented yet; skipped")
     return index
@@ -228,14 +228,22 @@ def write_scatter_data(cfg: Config, d: dict, log=print) -> dict | None:
             "path": f"expr/{d['key']}"}  # fmt: skip
 
 
-def _read_operons(cfg: Config, log=print) -> list[dict]:
+def _read_operons(cfg: Config, log=print, public: bool = False) -> list[dict]:
     path = cfg.work_dir / "operons.json"
     if not (cfg.raw.get("operon_sets") or []):
         return []
     if not path.exists():
         log("[bundle] warning: operon sets configured but not read; run the operons stage")
         return []
-    return json.loads(path.read_text())
+    sets = json.loads(path.read_text())
+    if public:
+        private = {
+            str(s.get("key")) for s in cfg.raw["operon_sets"] if s.get("redistribute") is False
+        }
+        for key in sorted(private):
+            log(f"[bundle] public build: leaving out operon set {key} (redistribute: false)")
+        sets = [s for s in sets if s["key"] not in private]
+    return sets
 
 
 def _read_annotation(cfg: Config, keys: list[str], log=print) -> dict | None:
@@ -408,12 +416,18 @@ def stage_operons(cfg: Config, log=print) -> None:
     (cfg.work_dir / "operons.json").write_text(json.dumps(out))
 
 
-def stage_bundle(cfg: Config, log=print) -> Path:
+def stage_bundle(cfg: Config, log=print, public: bool = False) -> Path:
     ref = read_tables(cfg.work_dir, cfg.reference.key)
     comps = [(c, read_tables(cfg.work_dir, c.key)) for c in cfg.comparisons]
     orth = _read_orthologs(cfg)
     corr = []
     for d in expression_datasets(cfg):
+        if public and d.get("redistribute") is False:
+            log(
+                f"[bundle] public build: leaving out expression data {d['key']} "
+                "(redistribute: false)"
+            )
+            continue
         path = cfg.work_dir / f"{d['key']}.band.json"
         if not path.exists():
             log(f"[bundle] warning: no correlations for {d['key']}; run the correlate stage")
@@ -476,7 +490,7 @@ def stage_bundle(cfg: Config, log=print) -> Path:
         ],
         "orthologs": orth,
         "correlations": {"default": corr[0]["key"] if corr else None, "datasets": corr},
-        "operon_sets": _read_operons(cfg, log),
+        "operon_sets": _read_operons(cfg, log, public),
         "annotation": _read_annotation(
             cfg, [cfg.reference.key] + [c.key for c in cfg.comparisons], log
         ),
