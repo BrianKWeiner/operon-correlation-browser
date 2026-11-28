@@ -38,19 +38,34 @@ def pearson_band(
     """
     expr = np.asarray(expr, dtype=float)
     n = expr.shape[0]
-    band: list[list[float | None]] = []
-    for i in range(n):
-        row: list[float | None] = []
-        for d in range(1, k + 1):
-            j = i + d
-            if j >= n:
-                if not circular or n <= d:
-                    row.append(None)
-                    continue
-                j %= n
-            row.append(pearson_pair(expr[i], expr[j], min_shared))
-        band.append(row)
-    return band
+    out = np.full((n, k), np.nan)
+    for d in range(1, min(k, n - 1 if not circular else n) + 1):
+        if not circular and d >= n:
+            break
+        partner = np.roll(expr, -d, axis=0)  # row i holds gene i + d (wrapping)
+        out[:, d - 1] = _rowwise_pearson(expr, partner, min_shared)
+        if not circular:
+            out[n - d :, d - 1] = np.nan
+    if circular and k >= n:  # a gene cannot be its own neighbor
+        out[:, n - 1 :] = np.nan
+    out = np.round(np.clip(out, -1.0, 1.0), DECIMALS)
+    return [[None if np.isnan(v) else float(v) for v in row] for row in out]
+
+
+def _rowwise_pearson(a: np.ndarray, b: np.ndarray, min_shared: int) -> np.ndarray:
+    """Pearson r between a[i] and b[i] for every row, over pairwise non-missing samples."""
+    m = ~(np.isnan(a) | np.isnan(b))
+    cnt = m.sum(axis=1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        ma = np.where(m, a, 0).sum(axis=1) / cnt
+        mb = np.where(m, b, 0).sum(axis=1) / cnt
+        ac = np.where(m, a - ma[:, None], 0)
+        bc = np.where(m, b - mb[:, None], 0)
+        sxx, syy = (ac * ac).sum(axis=1), (bc * bc).sum(axis=1)
+        r = (ac * bc).sum(axis=1) / np.sqrt(sxx * syy)
+    tiny = 1e-12 * np.maximum(1.0, cnt)
+    r[(cnt < max(min_shared, 2)) | (sxx <= tiny) | (syy <= tiny)] = np.nan
+    return r
 
 
 def pearson_pair(a: np.ndarray, b: np.ndarray, min_shared: int = 3) -> float | None:
@@ -65,3 +80,91 @@ def pearson_pair(a: np.ndarray, b: np.ndarray, min_shared: int = 3) -> float | N
         return None
     r = float((x * y).sum() / denom)
     return round(max(-1.0, min(1.0, r)), DECIMALS)
+
+
+# ---- Loading inputs (plan section 5.3) ---------------------------------------
+
+
+def _read_table(path):
+    import pandas as pd
+
+    sep = "," if str(path).lower().rstrip(".gz").endswith(".csv") else "\t"
+    return pd.read_csv(path, sep=sep, index_col=0, low_memory=False)
+
+
+def load_expression(path, gene_ids, aliases=None, samples=None, center_by=None, log=print):
+    """Expression matrix (genes x samples) aligned to ``gene_ids``; NaN rows for genes without data.
+
+    ``aliases`` maps other identifiers to gene ids, tried for rows that match no id.
+    With ``samples`` (a table whose index is sample ids) and ``center_by`` (one of its
+    columns), each gene is centered within each group of samples, e.g. each GEO
+    series, so that differences between series baselines do not create correlation.
+    Returns (matrix, report dict).
+    """
+    import pandas as pd
+
+    df = _read_table(path)
+    df.index = df.index.astype(str).str.strip()
+    df = df.apply(pd.to_numeric, errors="coerce")
+    ids = set(gene_ids)
+    aliases = aliases or {}
+    mapped = [i if i in ids else aliases.get(i) for i in df.index]
+    unmatched = [i for i, m in zip(df.index, mapped, strict=True) if m is None]
+    df.index = mapped
+    df = df[df.index.notna()]
+    df = df.groupby(level=0).mean()  # several rows for one gene: average them
+    if center_by:
+        if samples is None:
+            raise ValueError("center_by needs a samples table")
+        st = _read_table(samples)
+        st.index = st.index.astype(str)
+        if center_by not in st.columns:
+            raise ValueError(f"{samples}: no column {center_by!r}; columns are {list(st.columns)}")
+        groups = st[center_by].reindex(df.columns)
+        if groups.isna().any():
+            missing = list(groups[groups.isna()].index[:5])
+            raise ValueError(f"{samples}: samples missing from the table, e.g. {missing}")
+        for _, cols in df.columns.groupby(groups).items():
+            block = df[cols]
+            df[cols] = block.sub(block.mean(axis=1), axis=0)
+    mat = df.reindex(list(gene_ids)).to_numpy(dtype=float)
+    with_data = int((~np.isnan(mat)).any(axis=1).sum())
+    report = {
+        "rows": int(len(mapped)),
+        "rows_unmatched": len(unmatched),
+        "unmatched": unmatched,
+        "samples": int(df.shape[1]),
+        "genes_with_data": with_data,
+        "genes_total": len(gene_ids),
+    }
+    return mat, report
+
+
+def band_from_correlation(path, gene_ids, k, circular):
+    """Band from a square matrix or a long table with columns gene_a, gene_b, r."""
+    import pandas as pd
+
+    df = _read_table(path)
+    lookup = {}
+    if {"gene_b", "r"} <= set(df.columns):
+        for a, b, r in zip(df.index.astype(str), df["gene_b"].astype(str), df["r"], strict=True):
+            lookup[(a, b)] = lookup[(b, a)] = r
+    else:
+        df.index = df.index.astype(str)
+        df.columns = df.columns.astype(str)
+        stacked = df.stack()
+        lookup = {(a, b): v for (a, b), v in stacked.items()}
+    n = len(gene_ids)
+    band = []
+    for i in range(n):
+        row = []
+        for d in range(1, k + 1):
+            j = i + d
+            if j >= n and (not circular or d >= n):
+                row.append(None)
+                continue
+            v = lookup.get((gene_ids[i], gene_ids[j % n]))
+            ok = v is not None and not pd.isna(v)
+            row.append(round(max(-1.0, min(1.0, float(v))), DECIMALS) if ok else None)
+        band.append(row)
+    return band

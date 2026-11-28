@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import csv
 import datetime as _dt
+import json
 import shutil
 from pathlib import Path
 
@@ -28,6 +29,8 @@ def run(cfg: Config, stage: str | None = None, log=print) -> Path | None:
             stage_ingest(cfg, log)
         elif s == "orthology":
             stage_orthology(cfg, log)
+        elif s == "correlate":
+            stage_correlate(cfg, log)
         elif s == "bundle":
             index = stage_bundle(cfg, log)
         else:
@@ -83,6 +86,67 @@ def stage_orthology(cfg: Config, log=print) -> None:
         log(f"[orthology] {c.name}: {len(orth[c.key])} orthologs")
 
 
+def expression_datasets(cfg: Config) -> list[dict]:
+    raw = cfg.raw.get("expression") or []
+    raw = [raw] if isinstance(raw, dict) else raw
+    out = []
+    for i, d in enumerate(raw):
+        where = f"expression[{i}]"
+        if not isinstance(d, dict) or not (d.get("matrix") or d.get("correlation")):
+            raise ConfigError(f"{cfg.path}: {where}: needs 'matrix' or 'correlation'")
+        for f in ("matrix", "correlation", "samples"):
+            if d.get(f):
+                p = (cfg.path.parent / d[f]).resolve()
+                if not p.exists():
+                    raise ConfigError(f"{cfg.path}: {where}.{f}: file not found: {d[f]}")
+                d = {**d, f: p}
+        key = str(d.get("key") or f"dataset{i + 1}")
+        out.append({"key": key, "name": str(d.get("name") or key), **d})
+    return out
+
+
+def stage_correlate(cfg: Config, log=print) -> None:
+    from ocb import correlation
+
+    datasets = expression_datasets(cfg)
+    if not datasets:
+        log("[correlate] no expression input configured; skipped")
+        return
+    reps = read_tables(cfg.work_dir, cfg.reference.key)
+    k = cfg.max_genes_in_view - 1
+    aliases = {a: g.id for r in reps for g in r.genes for a in g.aliases}
+    for d in datasets:
+        bands, stats = {}, {}
+        for r in reps:
+            ids = [g.id for g in r.genes]
+            circular = r.topology == "circular"
+            if d.get("correlation"):
+                bands[r.id] = correlation.band_from_correlation(d["correlation"], ids, k, circular)
+                continue
+            try:
+                mat, rep = correlation.load_expression(
+                    d["matrix"], ids, aliases, d.get("samples"), d.get("center_by"), log
+                )
+            except ValueError as exc:
+                raise ConfigError(f"{cfg.path}: expression {d['key']}: {exc}") from exc
+            minimum = int(d.get("min_shared_samples", 10))
+            bands[r.id] = correlation.pearson_band(mat, k, circular, minimum)
+            stats = rep
+            unmatched = cfg.work_dir / f"{d['key']}.unmatched_ids.txt"
+            unmatched.write_text("\n".join(rep["unmatched"]) + ("\n" if rep["unmatched"] else ""))
+            frac = 1 - rep["rows_unmatched"] / max(1, rep["rows"])
+            log(f"[correlate] {d['name']}: {rep['samples']} samples; "
+                f"{rep['rows'] - rep['rows_unmatched']} of {rep['rows']} rows matched genes "
+                f"({frac:.0%}); {rep['genes_with_data']} of {rep['genes_total']} genes on "
+                f"{r.id} have data")  # fmt: skip
+            if frac < 0.8:
+                log(f"[correlate] warning: under 80% of rows matched; check identifiers "
+                    f"(unmatched list in {unmatched.name})")  # fmt: skip
+        stats.pop("unmatched", None)
+        out = {"k": k, "bands": bands, "stats": stats}
+        (cfg.work_dir / f"{d['key']}.band.json").write_text(json.dumps(out))
+
+
 def _read_orthologs(cfg: Config) -> dict[str, dict[str, str]]:
     path = cfg.work_dir / "orthologs.tsv"
     out: dict[str, dict[str, str]] = {c.key: {} for c in cfg.comparisons}
@@ -112,6 +176,19 @@ def stage_bundle(cfg: Config, log=print) -> Path:
     ref = read_tables(cfg.work_dir, cfg.reference.key)
     comps = [(c, read_tables(cfg.work_dir, c.key)) for c in cfg.comparisons]
     orth = _read_orthologs(cfg)
+    corr = []
+    for d in expression_datasets(cfg):
+        path = cfg.work_dir / f"{d['key']}.band.json"
+        if not path.exists():
+            log(f"[bundle] warning: no correlations for {d['key']}; run the correlate stage")
+            continue
+        band = json.loads(path.read_text())
+        st = band.get("stats") or {}
+        corr.append({
+            "key": d["key"], "name": d["name"], "source": str(d.get("source", "")),
+            "k": band["k"], "bands": band["bands"],
+            "samples": st.get("samples"), "genes_with_data": st.get("genes_with_data"),
+        })  # fmt: skip
 
     summary = [
         f"Operon Correlation Browser {__version__}, built {_dt.date.today().isoformat()}",
@@ -124,8 +201,12 @@ def stage_bundle(cfg: Config, log=print) -> Path:
             f"{c.name}: {sum(len(r.genes) for r in reps)} genes, "
             f"{len(orth[c.key])} orthologs of reference genes"
         )
+    for c in corr:
+        summary.append(f"Expression {c['name']}: {c['samples']} samples, "
+                       f"{c['genes_with_data']} reference genes with data")  # fmt: skip
+    if not corr:
+        summary.append("Expression: none")
     summary += [
-        "Expression: none yet",
         "Operon sets: none yet",
         f"Output: {cfg.output}",
     ]
@@ -156,7 +237,7 @@ def stage_bundle(cfg: Config, log=print) -> Path:
             for c, reps in comps
         ],
         "orthologs": orth,
-        "correlations": {"default": None, "datasets": []},
+        "correlations": {"default": corr[0]["key"] if corr else None, "datasets": corr},
         "operon_sets": [],
         "site_sets": [],
     }
