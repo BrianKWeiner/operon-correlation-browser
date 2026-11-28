@@ -63,24 +63,28 @@ def stage_orthology(cfg: Config, log=print) -> None:
         orth = orthology.read_table(path, set(ref_ids), cmp_ids, log)
         log(f"[orthology] loaded supplied table {path.name}")
     else:
-        th = orthology.Thresholds(
-            **{
-                k: opts[k]
-                for k in ("evalue", "min_identity", "min_coverage", "sensitivity")
-                if k in opts
-            }  # fmt: skip
-        )
+        fields = orthology.Thresholds.__dataclass_fields__
+        unknown = [k for k in opts if k not in fields and k not in ("table", "executable")]
+        if unknown:
+            raise ConfigError(f"{cfg.path}: orthology: unknown option(s) {unknown}")
+        th = orthology.Thresholds(**{k: v for k, v in opts.items() if k in fields})
         exe = opts.get("executable")
         if exe:
             exe = str((cfg.path.parent / exe).resolve()) if "/" in exe else shutil.which(exe)
+        ref_layout = orthology.Layout.from_replicons(read_tables(cfg.work_dir, cfg.reference.key))
+        layouts = {
+            c.key: orthology.Layout.from_replicons(read_tables(cfg.work_dir, c.key))
+            for c in cfg.comparisons
+        }
         try:
-            orth = orthology.compute(
+            orth, methods = orthology.compute(
                 cfg.work_dir / f"{cfg.reference.key}.proteins.faa",
                 [(c.key, cfg.work_dir / f"{c.key}.proteins.faa") for c in cfg.comparisons],
-                cfg.work_dir, th, exe, log,
+                cfg.work_dir, th, exe, log, ref_layout, layouts,
             )  # fmt: skip
         except orthology.OrthologyError as exc:
             raise ConfigError(str(exc)) from exc
+        orthology.write_methods(cfg.work_dir / "ortholog_methods.tsv", methods, orth)
     orthology.write_table(cfg.work_dir / "orthologs.tsv", ref_ids, orth, cfg.reference.key)
     for c in cfg.comparisons:
         log(f"[orthology] {c.name}: {len(orth[c.key])} orthologs")
