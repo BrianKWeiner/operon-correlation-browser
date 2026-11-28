@@ -246,6 +246,60 @@ def _read_operons(cfg: Config, log=print, public: bool = False) -> list[dict]:
     return sets
 
 
+def _read_sites(cfg: Config, replicons: list[str], log=print, public: bool = False) -> list[dict]:
+    """Transcript site sets (plan section 5.6): replicon, position, strand, type, and
+    optional class, condition, score. Replicon accessions are matched with or without
+    their version suffix."""
+    import csv
+
+    by_base = {r.split(".")[0]: r for r in replicons}
+    out = []
+    for i, s in enumerate(cfg.raw.get("site_sets") or []):
+        key = str(s.get("key") or f"sites{i + 1}")
+        if public and s.get("redistribute") is False:
+            log(f"[bundle] public build: leaving out site set {key} (redistribute: false)")
+            continue
+        path = (cfg.path.parent / s["file"]).resolve()
+        sites, skipped = [], 0
+        with open(path, newline="") as fh:
+            for r in csv.DictReader((ln for ln in fh if not ln.startswith("#")), delimiter="\t"):
+                rep = r.get("replicon", "")
+                rep = rep if rep in replicons else by_base.get(rep.split(".")[0])
+                if (
+                    rep is None
+                    or r.get("strand") not in ("+", "-")
+                    or r.get("type") not in ("start", "end")
+                ):
+                    skipped += 1
+                    continue
+                site = {
+                    "replicon": rep,
+                    "position": int(r["position"]),
+                    "strand": r["strand"],
+                    "type": r["type"],
+                }
+                for f in ("class", "condition"):
+                    if r.get(f):
+                        site[f] = r[f]
+                if r.get("score"):
+                    try:
+                        site["score"] = float(r["score"])
+                    except ValueError:
+                        site["score"] = r["score"]
+                sites.append(site)
+        n_start = sum(x["type"] == "start" for x in sites)
+        note = f"; {skipped} rows skipped (unknown replicon, strand or type)" if skipped else ""
+        log(f"[bundle] sites {key}: {n_start} starts, {len(sites) - n_start} 3' ends{note}")
+        out.append({
+            "key": key, "name": str(s.get("name", key)), "source": str(s.get("source", "")),
+            "genome_version": str(s.get("genome_version", ", ".join(replicons))),
+            "url": str(s["url"]) if s.get("url") else
+                   (f"https://pubmed.ncbi.nlm.nih.gov/{s['pmid']}/" if s.get("pmid") else None),
+            "sites": sites,
+        })  # fmt: skip
+    return out
+
+
 def _read_annotation(cfg: Config, keys: list[str], log=print) -> dict | None:
     """Pfam domains and COGs per protein, from work/{key}.pfam.tsv and work/{key}.cog.tsv.
 
@@ -495,7 +549,7 @@ def stage_bundle(cfg: Config, log=print, public: bool = False) -> Path:
         "annotation": _read_annotation(
             cfg, [cfg.reference.key] + [c.key for c in cfg.comparisons], log
         ),
-        "site_sets": [],
+        "site_sets": _read_sites(cfg, [r.id for r in ref], log, public),
     }
     index = write_site(data, cfg.output)
     for line in summary:

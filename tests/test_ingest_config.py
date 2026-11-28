@@ -247,3 +247,33 @@ def test_public_build_leaves_out_private_sets(tmp_path, gbk):
         " ", ""
     )
     assert "pubmed.ncbi.nlm.nih.gov/17652327" in pub
+
+
+def test_build_with_site_sets(tmp_path, gbk):
+    (tmp_path / "orth.tsv").write_text("reference\tother\n")
+    (tmp_path / "s.tsv").write_text(
+        "replicon\tposition\tstrand\ttype\tclass\tcondition\tscore\n"
+        "REPLACE\t150\t+\tstart\tinternal\texp\t3.5\n"
+        "REPLACE\t900\t-\tend\t\t\t\n"
+        "NOPE.1\t10\t+\tstart\t\t\t\n"
+    )
+    extra = "orthology: {table: orth.tsv}\nsite_sets:\n  - {key: t, name: T, file: s.tsv, pmid: 24268774}\n"
+    cfg = _config(tmp_path, gbk, extra)
+    assert main(["build", str(cfg), "--stage", "ingest"]) == 0
+    from ocb.config import load_config as _lc
+
+    c = _lc(cfg)
+    rep = read_tables(c.work_dir, c.reference.key)[0].id
+    (tmp_path / "s.tsv").write_text(
+        (tmp_path / "s.tsv").read_text().replace("REPLACE", rep.split(".")[0])
+    )
+    assert main(["build", str(cfg)]) == 0
+    js = (tmp_path / "site" / "data.js").read_text()
+    data = json.loads(js[js.index("{") : js.rindex("}") + 1])
+    sites = data["site_sets"][0]["sites"]
+    assert [s["position"] for s in sites] == [
+        150,
+        900,
+    ]  # unversioned accession matched, unknown dropped
+    assert sites[0]["replicon"] == rep and sites[0]["score"] == 3.5 and "class" not in sites[1]
+    assert data["site_sets"][0]["url"].endswith("/24268774/")

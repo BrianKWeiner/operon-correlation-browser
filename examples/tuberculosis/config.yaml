@@ -110,3 +110,25 @@ operon_sets:
 annotation:
   pfam: true
   cog: true
+
+# Transcription start sites and 3' ends (built by fetch_sites.py; all CC BY).
+# The viewer marks a site as internal when it falls inside a predicted operon.
+site_sets:
+  - key: cortes2013
+    name: Cortes 2013 TSS
+    file: data/sites/cortes2013.tsv
+    pmid: 24268774
+    genome_version: NC_000962.3 (AL123456)
+    source: "Cortes et al. 2013, Cell Rep: dRNA-seq start sites, exponential and starvation. CC BY."
+  - key: dhalluin2023
+    name: D'Halluin 2023 Term-seq
+    file: data/sites/dhalluin2023.tsv
+    pmid: 37096044
+    genome_version: NC_000962.3 (AL123456.3)
+    source: "D'Halluin et al. 2023, iScience: Term-seq 3' ends, incl. Rho-dependent and conditional. CC BY."
+  - key: ju2024
+    name: Ju 2024 SEnd-seq
+    file: data/sites/ju2024.tsv
+    pmid: 38418874
+    genome_version: "NC_000962.3 (lifted from NC_018143.2 by flanking sequence)"
+    source: "Ju et al. 2024, Nature: SEnd-seq start sites and 3' ends, exponential. CC BY."
