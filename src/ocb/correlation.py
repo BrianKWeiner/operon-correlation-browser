@@ -92,13 +92,19 @@ def _read_table(path):
     return pd.read_csv(path, sep=sep, index_col=0, low_memory=False)
 
 
-def load_expression(path, gene_ids, aliases=None, samples=None, center_by=None, log=print):
+def load_expression(
+    path, gene_ids, aliases=None, samples=None, center_by=None, log=print,
+    scale="center", min_group_size=1,
+):  # fmt: skip
     """Expression matrix (genes x samples) aligned to ``gene_ids``; NaN rows for genes without data.
 
     ``aliases`` maps other identifiers to gene ids, tried for rows that match no id.
     With ``samples`` (a table whose index is sample ids) and ``center_by`` (one of its
-    columns), each gene is centered within each group of samples, e.g. each GEO
+    columns), each gene is normalized within each group of samples, e.g. each GEO
     series, so that differences between series baselines do not create correlation.
+    ``scale`` is "center" (subtract the gene's group mean) or "zscore" (also divide by
+    the gene's standard deviation within the group, so every series weighs alike).
+    Groups with fewer than ``min_group_size`` samples are dropped.
     Returns (matrix, report dict).
     """
     import pandas as pd
@@ -124,9 +130,19 @@ def load_expression(path, gene_ids, aliases=None, samples=None, center_by=None, 
         if groups.isna().any():
             missing = list(groups[groups.isna()].index[:5])
             raise ValueError(f"{samples}: samples missing from the table, e.g. {missing}")
+        if scale not in ("center", "zscore"):
+            raise ValueError(f"scale must be 'center' or 'zscore', not {scale!r}")
+        small = [c for _, cols in df.columns.groupby(groups).items()
+                 if len(cols) < min_group_size for c in cols]  # fmt: skip
+        if small:
+            df = df.drop(columns=small)
+            groups = groups.drop(small)
         for _, cols in df.columns.groupby(groups).items():
-            block = df[cols]
-            df[cols] = block.sub(block.mean(axis=1), axis=0)
+            block = df[cols].sub(df[cols].mean(axis=1), axis=0)
+            if scale == "zscore":
+                sd = block.std(axis=1, ddof=0).replace(0, np.nan)
+                block = block.div(sd, axis=0)
+            df[cols] = block
     mat = df.reindex(list(gene_ids)).to_numpy(dtype=float)
     with_data = int((~np.isnan(mat)).any(axis=1).sum())
     report = {

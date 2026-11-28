@@ -125,8 +125,9 @@ def stage_correlate(cfg: Config, log=print) -> None:
                 continue
             try:
                 mat, rep = correlation.load_expression(
-                    d["matrix"], ids, aliases, d.get("samples"), d.get("center_by"), log
-                )
+                    d["matrix"], ids, aliases, d.get("samples"), d.get("center_by"), log,
+                    scale=d.get("scale", "center"), min_group_size=int(d.get("min_group_size", 1)),
+                )  # fmt: skip
             except ValueError as exc:
                 raise ConfigError(f"{cfg.path}: expression {d['key']}: {exc}") from exc
             minimum = int(d.get("min_shared_samples", 10))

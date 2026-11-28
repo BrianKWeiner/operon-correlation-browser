@@ -69,3 +69,14 @@ def test_band_from_square_and_long(tmp_path):
     lg = band_from_correlation(tmp_path / "long.tsv", ["a", "b", "c"], 2, circular=False)
     assert sq == [[0.5, 0.2], [-0.3, None], [None, None]]
     assert lg == [[0.5, None], [-0.3, None], [None, None]]
+
+
+def test_zscore_within_group_and_small_groups(tmp_path):
+    from ocb.correlation import load_expression
+
+    (tmp_path / "e.tsv").write_text("gene\ts1\ts2\ts3\ts4\ts5\ts6\ts7\na\t1\t2\t3\t10\t30\t50\t5\n")
+    (tmp_path / "s.tsv").write_text("gsm\tgse\ns1\tX\ns2\tX\ns3\tX\ns4\tY\ns5\tY\ns6\tY\ns7\tZ\n")
+    m, rep = load_expression(tmp_path / "e.tsv", ["a"], None, tmp_path / "s.tsv", "gse",
+                             scale="zscore", min_group_size=2)  # fmt: skip
+    assert rep["samples"] == 6  # the one-sample group Z is dropped
+    assert np.allclose(m[0, :3], m[0, 3:])  # both series identical after z-scoring

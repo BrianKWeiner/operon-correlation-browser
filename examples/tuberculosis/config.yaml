@@ -58,3 +58,18 @@ orthology:
   min_identity: 25
   min_coverage: 50
   sensitivity: more-sensitive
+
+# Expression: public GEO microarray series, built by build_expression.py.
+# Each gene is z-scored within each GEO series (series under 3 samples dropped):
+# raw pooled values gave random gene pairs a median r of 0.98 from series baselines alone,
+# and z-scoring separated operon-like from opposite-strand neighbors best (AUC 0.91).
+expression:
+  - key: microarray
+    name: GEO microarray compendium
+    matrix: data/expression_microarray.tsv.gz
+    samples: data/expression_microarray_samples.tsv
+    center_by: gse
+    scale: zscore
+    min_group_size: 3
+    min_shared_samples: 10
+    source: "Public M. tuberculosis H37Rv microarray series from NCBI GEO, values as deposited, z-scored per gene within each series"
