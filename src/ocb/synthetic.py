@@ -272,6 +272,9 @@ def make_synthetic(seed: int = 7) -> dict:
     ref_rep = {"id": "SYN_REF", "name": "chromosome", "topology": "circular", "genes": ref_genes}
     expr = _make_expression(rng, ref_genes, operons)
     band = pearson_band(expr, k=MAX_GENES_IN_VIEW - 1, circular=True)
+    # Second dataset: only the first half of samples, where the longest operon's
+    # last two genes are not co-transcribed (a condition-specific sub-operon).
+    band_half = pearson_band(expr[:, : N_SAMPLES // 2], k=MAX_GENES_IN_VIEW - 1, circular=True)
 
     plans = [
         ("close", "Synthetica proxima", "PRX", {"delete": 0.05, "insert": 0.03}, "circular"),
@@ -332,7 +335,16 @@ def make_synthetic(seed: int = 7) -> dict:
                     "source": f"{N_SAMPLES} simulated samples",
                     "k": MAX_GENES_IN_VIEW - 1,
                     "bands": {"SYN_REF": band},
-                }
+                    "samples": N_SAMPLES,
+                },
+                {
+                    "key": "condition_a",
+                    "name": "Condition A only",
+                    "source": f"first {N_SAMPLES // 2} simulated samples",
+                    "k": MAX_GENES_IN_VIEW - 1,
+                    "bands": {"SYN_REF": band_half},
+                    "samples": N_SAMPLES // 2,
+                },
             ],
         },
         "operon_sets": _operon_sets(rng, ref_genes, operons),

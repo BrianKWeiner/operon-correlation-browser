@@ -75,8 +75,13 @@
     c.orth = orth;
     c.rev = new Map(Object.keys(orth).map(function (k) { return [orth[k], k]; }));
   });
-  const corrSet = D.correlations.datasets.find(function (d) { return d.key === D.correlations.default; })
-    || D.correlations.datasets[0] || { key: null, name: "no correlation data", k: 0, bands: {} };
+  const NO_CORR = { key: null, name: "no correlation data", k: 0, bands: {} };
+  let corrSet = NO_CORR;
+  function selectDataset(key) {
+    const sets = D.correlations.datasets;
+    corrSet = sets.find(function (d) { return d.key === key; }) ||
+      sets.find(function (d) { return d.key === D.correlations.default; }) || sets[0] || NO_CORR;
+  }
 
   D.operon_sets.forEach(function (set) {
     // Map gene -> units, and give each unit a color that differs from its neighbors.
@@ -119,6 +124,7 @@
     flip: meta.auto_flip !== false,
     ramp: "original",
     tracks: "split",
+    dataset: D.correlations.default,
   };
 
   function readHash() {
@@ -136,6 +142,7 @@
       else if (k === "flip") state.flip = v === "1";
       else if (k === "ramp" && RAMPS[v]) state.ramp = v;
       else if (k === "tracks" && ["above", "below", "split"].indexOf(v) >= 0) state.tracks = v;
+      else if (k === "ds") state.dataset = v;
       else if (k === "st") state.starts = v === "1";
       else if (k === "en") state.ends = v === "1";
       else if (k === "as") state.antisense = v === "1";
@@ -152,6 +159,7 @@
     if (state.flip !== (meta.auto_flip !== false)) parts.push("flip=" + (state.flip ? 1 : 0));
     if (state.ramp !== "original") parts.push("ramp=" + state.ramp);
     if (state.tracks !== "split") parts.push("tracks=" + state.tracks);
+    if (corrSet.key && corrSet.key !== D.correlations.default) parts.push("ds=" + corrSet.key);
     const h = "#" + parts.join("&");
     if (location.hash !== h) history.replaceState(null, "", h);
   }
@@ -453,6 +461,7 @@
 
   // ---- Main render ----------------------------------------------------------
   function render() {
+    selectDataset(state.dataset);
     hideTip(); // nodes under the pointer are about to be replaced
     writeHash();
     const view = refView();
@@ -710,6 +719,11 @@
       Array.from(siteConditions).sort().forEach(function (c) { checkbox(conds, c, state.conds.has(c), setToggle(state.conds, c)); });
     }
     const other = fieldset(body, "Display");
+    if (D.correlations.datasets.length > 1) {
+      select(other, "Expression data", D.correlations.datasets.map(function (d) {
+        return [d.key, d.name + (d.samples ? " (" + d.samples + " samples)" : "")];
+      }), state.dataset || D.correlations.default, function (v) { state.dataset = v; });
+    }
     checkbox(other, "Reverse comparison rows to match reference orientation", state.flip, function (v) { state.flip = v; });
     select(other, "Color scale", [["original", "original (rainbow)"], ["viridis", "color-blind safe (viridis)"]],
       state.ramp, function (v) { state.ramp = v; });

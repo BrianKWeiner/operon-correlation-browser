@@ -87,3 +87,16 @@ def test_viewer_navigation_and_search(page):
     assert pg.evaluate("location.hash").startswith("#SYN0123")
     assert "no ortholog anchor" in pg.locator("#cmp").text_content()
     assert errors == []
+
+
+def test_viewer_switches_dataset(page):
+    pg, errors = page
+    pg.evaluate("location.hash = '#SYN0068'")
+    pg.wait_for_timeout(100)
+    before = pg.eval_on_selector_all(".diamond", "ns => ns.map(n => n.getAttribute('fill')).join()")
+    pg.click("#options summary")
+    pg.select_option("select:has(option[value=condition_a])", "condition_a")
+    after = pg.eval_on_selector_all(".diamond", "ns => ns.map(n => n.getAttribute('fill')).join()")
+    assert before != after
+    assert "ds=condition_a" in pg.evaluate("location.hash")
+    assert errors == []
