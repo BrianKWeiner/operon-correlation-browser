@@ -138,9 +138,11 @@ def test_config_errors_name_the_problem(tmp_path, gbk):
 
 
 def test_build_end_to_end(tmp_path, gbk, capsys):
-    cfg = _config(tmp_path, gbk)
+    (tmp_path / "orth.tsv").write_text("reference\tother\nT_RS1\tT0001\nT_RS2\tT0002\n")
+    cfg = _config(tmp_path, gbk, "orthology: {table: orth.tsv}")
     assert main(["build", str(cfg)]) == 0
     site = tmp_path / "site"
     assert (site / "data.js").exists() and (site / "index.html").exists()
     assert main(["build", str(cfg), "--stage", "bundle"]) == 0
-    assert "Other" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "Other: 2 orthologs" in out

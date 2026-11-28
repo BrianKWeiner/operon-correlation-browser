@@ -50,3 +50,11 @@ display:
   color_min: -0.6
   color_max: 1.0
   auto_flip: true
+
+# Reciprocal best hits with DIAMOND. Lower identity than usual because
+# Streptomyces is distant from Mycobacterium.
+orthology:
+  evalue: 1.0e-5
+  min_identity: 25
+  min_coverage: 50
+  sensitivity: more-sensitive
