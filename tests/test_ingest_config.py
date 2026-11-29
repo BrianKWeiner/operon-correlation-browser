@@ -3,7 +3,6 @@ import json
 from types import SimpleNamespace
 
 import numpy as np
-
 import pytest
 from Bio import SeqIO
 from Bio.Seq import Seq
