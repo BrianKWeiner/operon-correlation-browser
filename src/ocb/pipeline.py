@@ -753,9 +753,7 @@ def _read_regulators(
         if not ppath.exists():
             raise ConfigError(f"{cfg.path}: regulators.predicted_sites not found: {ppath}")
         with open(ppath, newline="") as fh:
-            for row in csv.DictReader(
-                (ln for ln in fh if not ln.startswith("#")), delimiter="\t"
-            ):
+            for row in csv.DictReader((ln for ln in fh if not ln.startswith("#")), delimiter="\t"):
                 tf = (row.get("regulator") or "").strip()
                 target = (row.get("target") or "").strip()
                 if tf not in ids or target not in ids:
@@ -785,9 +783,7 @@ def _read_regulators(
             raise ConfigError(f"{cfg.path}: regulators.enrichment not found: {epath}")
         n_e = 0
         with open(epath, newline="") as fh:
-            for row in csv.DictReader(
-                (ln for ln in fh if not ln.startswith("#")), delimiter="\t"
-            ):
+            for row in csv.DictReader((ln for ln in fh if not ln.startswith("#")), delimiter="\t"):
                 tf = (row.get("regulator") or "").strip()
                 if tf not in tfs:
                     continue
@@ -803,7 +799,7 @@ def _read_regulators(
                 n_e += 1
         for rec in tfs.values():
             if rec.get("enrichment"):
-                rec["enrichment"].sort(key=lambda e: (e["q"] if e["q"] is not None else 1))
+                rec["enrichment"].sort(key=lambda e: e["q"] if e["q"] is not None else 1)
         log(f"[bundle] enrichment: {n_e} significant results")
 
     # Correlation of each regulator with each of its targets, per expression data set.
@@ -853,6 +849,8 @@ def _read_regulators(
         "url": str(r.get("url", "")),
         "effect_label": str(r.get("effect_label", "on perturbation of the regulator")),
         "caveat": str(r.get("caveat", "")),
+        "motif_note": str(r.get("motif_note", "")),
+        "enrichment_note": str(r.get("enrichment_note", "")),
         "datasets": keys,
         "tfs": tfs,
         "sites": sites,

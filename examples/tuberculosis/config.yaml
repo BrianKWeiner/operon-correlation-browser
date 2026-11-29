@@ -184,6 +184,7 @@ regulators:
   motifs: data/regulators/motifs.tsv
   predicted_sites: data/regulators/predicted_sites.tsv
   enrichment: data/regulators/enrichment.tsv
+  motif_note: "This logo was re-derived with MEME from the peak sequences released with the study, not copied from the figures in the paper, so it can differ from the published motif: the paper searched the peaks twice, once forcing a palindrome, and reported a consensus string rather than a matrix. Here the search is unconstrained and uses the strongest 120 peaks per regulator, which is why a palindrome appears only where the data put one there."
   enrichment_note: "COG categories and KEGG pathways over-represented among the genes this regulator binds. ORA is a hypergeometric test on the bound set; GSEA ranks the bound genes by how strongly they are bound (peak height) or by motif match score, so it asks instead whether a category sits at the strong end. Benjamini-Hochberg within each regulator, method and ontology; only q <= 0.1 is shown."
   sites_note: "Predicted sites are motif matches in promoters (300 bp upstream or to the previous gene, whichever reaches further, plus 50 bp into the gene), found with FIMO at p <= 1e-5. Each carries the share of that regulator's predictions the ChIP experiment confirmed, so a prediction from a regulator with a sharp motif counts for more than one from a regulator with a vague motif. A site the experiment did not see is not necessarily wrong: the same sequence is bound in one part of the genome and not another."
   url: https://pubmed.ncbi.nlm.nih.gov/25581030/

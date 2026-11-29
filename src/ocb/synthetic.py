@@ -479,6 +479,8 @@ def _regulators(rng, ref_genes):
         "url": None,
         "effect_label": "when the regulator is overexpressed",
         "caveat": "Synthetic data: binding need not mean regulation.",
+        "motif_note": "Synthetic matrix.",
+        "enrichment_note": "Synthetic enrichment.",
         "datasets": ["synthetic"],
         "tfs": tfs,
     }

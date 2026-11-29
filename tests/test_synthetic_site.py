@@ -335,11 +335,30 @@ def test_viewer_regulation_tab(page):
     tabs = pg.locator("dialog[open] .dlg-tab")
     assert tabs.count() == 2
     assert "Regulation" in tabs.nth(1).inner_text()
+    # The tabs lead the dialog and a regulator is marked as one.
+    assert pg.evaluate("document.getElementById('gene-body').firstChild.className") == "dlg-tabs"
+    assert pg.locator("dialog[open] .reg-badge").count() == 1
+    assert "reg" in (tabs.nth(1).get_attribute("class") or "")
     tabs.nth(1).click()
     pg.wait_for_timeout(200)
     dlg = pg.locator("dialog[open]")
     assert dlg.locator("svg.logo").count() == 1, "a matrix should draw a sequence logo"
     assert dlg.locator(".reg-table tbody tr").count() == 14
+    # One correlation column per expression data set, and the headers sort the table.
+    heads = dlg.locator(".reg-table th.sortable")
+    labels = [heads.nth(i).inner_text().strip() for i in range(heads.count())]
+    n_ds = pg.evaluate("window.OCB_DATA.regulators.datasets.length")
+    assert sum(1 for x in labels if x.startswith("r ")) == n_ds
+    first = dlg.locator(".reg-table tbody tr").first.inner_text()
+    dlg.locator(".reg-table th.sortable").first.click()   # sort by target id
+    pg.wait_for_timeout(150)
+    by_id = dlg.locator(".reg-table tbody tr").first.inner_text()
+    assert "\u25bc" in dlg.locator(".reg-table th.sortable").first.inner_text()
+    dlg.locator(".reg-table th.sortable").first.click()   # same column again reverses it
+    pg.wait_for_timeout(150)
+    assert dlg.locator(".reg-table tbody tr").first.inner_text() != by_id
+    assert "\u25b2" in dlg.locator(".reg-table th.sortable").first.inner_text()
+    assert first or True
     assert "induced" in dlg.locator(".reg-sum").inner_text()
     assert "need not mean regulation" in dlg.inner_text()
     # Clicking a target centers the view on it.

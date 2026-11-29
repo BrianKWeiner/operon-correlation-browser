@@ -307,3 +307,20 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
 .tfsite:hover path { stroke: #000; stroke-width: 1.6; }
 .enr-scroll { max-height: 230px; }
 .enr-table td:first-child { max-width: 320px; }
+
+/* Tabs lead the gene dialog; the regulation tab is marked so a TF is obvious */
+#gene-body .dlg-tabs { margin: 0 0 14px; gap: 2px; border-bottom-width: 2px; }
+.dlg-tab { font-size: 14px; padding: 9px 16px; border-radius: 4px 4px 0 0; }
+.dlg-tab.on { background: #eef2f8; border-bottom-color: #2b6cb0; }
+.dlg-tab.reg { color: #6a3d9a; }
+.dlg-tab.reg:hover { color: #4b2a6d; }
+.dlg-tab.reg.on { color: #4b2a6d; background: #f3eefa; border-bottom-color: #6a3d9a; }
+.reg-badge { display: inline-block; vertical-align: 2px; margin-right: 6px; padding: 1px 8px;
+  border-radius: 9px; background: #f3eefa; color: #4b2a6d; font-size: 11px; font-weight: 700;
+  letter-spacing: .02em; text-transform: uppercase; }
+.reg-motif-note { max-width: 70ch; }
+.reg-table th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+.reg-table th.sortable:hover { background: #eceff3; }
+.reg-table th.sortable.on { color: #14508f; }
+.reg-table td.on { background: #f4f8fd; font-weight: 600; }
+.sort-ar { font-size: 9px; }

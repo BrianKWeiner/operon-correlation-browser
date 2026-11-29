@@ -2022,6 +2022,8 @@
     title.innerHTML = "<b>" + esc(head.id) + "</b>" + (head.name ? " <i>" + esc(head.name) + "</i>" : "") +
       " &nbsp;<span class='prod'>" + esc(head.product || "") + "</span>" +
       (refGene ? "" : " <span class='dim'>(" + esc(only.comp.display_name) + "; no ortholog among the reference genes in view)</span>");
+    const isReg = refGene && regulatorOf(refGene);
+    title.innerHTML = (isReg ? "<span class='reg-badge'>regulator</span> " : "") + title.innerHTML;
     const body = document.getElementById("gene-body");
     body.innerHTML = "";
 
@@ -2056,12 +2058,14 @@
       : "No protein-domain annotation in this build; products are as annotated in each genome.";
     main.appendChild(note);
     if (regPanel) {
+      // Tabs lead the dialog, so they are not confused with the buttons below them.
       const tabs = document.createElement("div"); tabs.className = "dlg-tabs"; tabs.setAttribute("role", "tablist");
-      const panes = [{ label: "Protein and orthologs", node: main },
-                     { label: "Regulation (" + (regulatorOf(refGene).targets || []).length + " targets)", node: regPanel }];  // fmt: skip
+      const n = (regulatorOf(refGene).targets || []).length;
+      const panes = [{ label: "Protein and orthologs", node: main, cls: "" },
+                     { label: "Regulation \u00b7 " + n + " targets", node: regPanel, cls: " reg" }];  // fmt: skip
       const btns = panes.map(function (pane, i) {
         const b = document.createElement("button");
-        b.type = "button"; b.className = "dlg-tab" + (i === 0 ? " on" : "");
+        b.type = "button"; b.className = "dlg-tab" + pane.cls + (i === 0 ? " on" : "");
         b.textContent = pane.label; b.setAttribute("role", "tab");
         b.setAttribute("aria-selected", i === 0 ? "true" : "false");
         pane.node.hidden = i !== 0;
@@ -2075,7 +2079,7 @@
         tabs.appendChild(b);
         return b;
       });
-      body.appendChild(tabs);
+      body.insertBefore(tabs, body.firstChild);
       panes.forEach(function (q) { body.appendChild(q.node); });
     } else {
       body.appendChild(main);
@@ -2090,6 +2094,7 @@
   // ---- Regulation panel (only for genes that are regulators) --------------------
   const EFFECT = { IND: ["induced", "up"], REP: ["repressed", "down"], no: ["no change", "flat"],
                    NA: ["not measured", "flat"] };  // fmt: skip
+  const EFFECT_ORDER_V = { IND: 0, REP: 1, no: 2, NA: 3 };
   function regulatorOf(g) { return REG && REG.tfs ? REG.tfs[g.id] || null : null; }
 
   /** Sequence logo: each position's letters stacked, height = information content in bits. */
@@ -2139,6 +2144,9 @@
       if (!m.pwm && m.consensus) {
         html += "<p class='reg-cons'><code>" + esc(m.consensus) + "</code>" +
           "<span class='dim'> consensus only; capitals are the better-conserved positions</span></p>";
+      }
+      if (m.pwm && REG.motif_note) {
+        html += "<p class='dim reg-meta reg-motif-note'>" + esc(REG.motif_note) + "</p>";
       }
       if (m.e_value !== undefined || m.n_sites !== undefined) {
         const bits = [];
@@ -2195,29 +2203,74 @@
       " <span class='dim'>" + esc(REG.effect_label) + "</span>";
     box.appendChild(sum);
 
-    const tbl = document.createElement("table"); tbl.className = "reg-table";
-    const rLab = dsKey ? "r (" + esc(corrSet.name) + ")" : "r";
-    tbl.innerHTML = "<thead><tr><th>Target</th><th>Distance</th><th>Effect</th>" +
-      "<th class='num'>log2 FC</th><th class='num'>" + rLab + "</th></tr></thead>";
-    const tb = document.createElement("tbody");
-    const withR = ts.filter(function (t) { return t.r && dsKey && t.r[dsKey] !== undefined; });
-    withR.sort(function (a, b) { return Math.abs(b.r[dsKey]) - Math.abs(a.r[dsKey]); });
-    const order = withR.concat(ts.filter(function (t) { return withR.indexOf(t) < 0; }));
-    order.slice(0, 200).forEach(function (t) {
-      const hit = findRefGene(t.g);
-      const gene = hit ? hit.gene : null;
-      const eff = EFFECT[t.e] || EFFECT.NA;
-      const r = t.r && dsKey ? t.r[dsKey] : undefined;
-      const tr = document.createElement("tr");
-      tr.innerHTML = "<td><button type='button' class='linkbtn' data-g='" + esc(t.g) + "'>" + esc(t.g) +
-          "</button>" + (gene && gene.name ? " <i>" + esc(gene.name) + "</i>" : "") + "</td>" +
-        "<td class='num dim'>" + (t.d === null || t.d === undefined ? "" : minus(t.d) + " nt") + "</td>" +
-        "<td><span class='eff " + eff[1] + "'>" + esc(eff[0]) + "</span></td>" +
-        "<td class='num'>" + (t.lfc === null || t.lfc === undefined ? "" : minus(t.lfc.toFixed(2))) + "</td>" +
-        "<td class='num'>" + (r === undefined ? "<span class='dim'>–</span>" : minus(r.toFixed(2))) + "</td>";
-      tb.appendChild(tr);
+    // One correlation column per expression data set, and every column sortable.
+    const dsets = (REG.datasets || []).map(function (k) {
+      const d = (D.correlations.datasets || []).filter(function (x) { return x.key === k; })[0];
+      return { key: k, label: d ? (d.short_name || d.name) : k };
     });
+    const tbl = document.createElement("table"); tbl.className = "reg-table";
+    const cols = [{ k: "g", label: "Target" }, { k: "d", label: "Distance", num: true },
+                  { k: "e", label: "Effect" }, { k: "lfc", label: "log2 FC", num: true }]
+      .concat(dsets.map(function (d) { return { k: "r:" + d.key, label: "r " + d.label, num: true }; }));  // fmt: skip
+    tbl.innerHTML = "<thead><tr>" + cols.map(function (c) {
+      return "<th class='sortable" + (c.num ? " num" : "") + "' data-k='" + c.k + "'>" +
+        esc(c.label) + "<span class='sort-ar'></span></th>";
+    }).join("") + "</tr></thead>";
+    const tb = document.createElement("tbody");
     tbl.appendChild(tb);
+    const valOf = function (t, k) {
+      if (k.indexOf("r:") === 0) { const v = t.r ? t.r[k.slice(2)] : undefined; return v === undefined ? null : v; }
+      if (k === "g") return t.g;
+      if (k === "e") return EFFECT_ORDER_V[t.e] === undefined ? 9 : EFFECT_ORDER_V[t.e];
+      const v = t[k];
+      return v === undefined ? null : v;
+    };
+    let sortKey = dsets.length ? "r:" + (dsKey || dsets[0].key) : "d";
+    let sortDesc = true;
+    function renderRows() {
+      const rows = ts.slice().sort(function (a, b) {
+        const x = valOf(a, sortKey), y = valOf(b, sortKey);
+        const ax = x === null ? null : (sortKey.indexOf("r:") === 0 ? Math.abs(x) : x);
+        const ay = y === null ? null : (sortKey.indexOf("r:") === 0 ? Math.abs(y) : y);
+        if (ax === null && ay === null) return 0;
+        if (ax === null) return 1;      // missing values always sink
+        if (ay === null) return -1;
+        if (ax === ay) return 0;
+        return (ax > ay ? 1 : -1) * (sortDesc ? -1 : 1);
+      });
+      tb.innerHTML = "";
+      rows.slice(0, 200).forEach(function (t) {
+        const hit = findRefGene(t.g);
+        const gene = hit ? hit.gene : null;
+        const eff = EFFECT[t.e] || EFFECT.NA;
+        const tr = document.createElement("tr");
+        tr.innerHTML = "<td><button type='button' class='linkbtn' data-g='" + esc(t.g) + "'>" + esc(t.g) +
+            "</button>" + (gene && gene.name ? " <i>" + esc(gene.name) + "</i>" : "") + "</td>" +
+          "<td class='num dim'>" + (t.d === null || t.d === undefined ? "" : minus(t.d) + " nt") + "</td>" +
+          "<td><span class='eff " + eff[1] + "'>" + esc(eff[0]) + "</span></td>" +
+          "<td class='num'>" + (t.lfc === null || t.lfc === undefined ? "" : minus(t.lfc.toFixed(2))) + "</td>" +
+          dsets.map(function (d) {
+            const v = t.r ? t.r[d.key] : undefined;
+            return "<td class='num" + (d.key === dsKey ? " on" : "") + "'>" +
+              (v === undefined ? "<span class='dim'>\u2013</span>" : minus(v.toFixed(2))) + "</td>";
+          }).join("");
+        tb.appendChild(tr);
+      });
+      tbl.querySelectorAll("th.sortable").forEach(function (th) {
+        const on = th.getAttribute("data-k") === sortKey;
+        th.classList.toggle("on", on);
+        th.querySelector(".sort-ar").textContent = on ? (sortDesc ? " \u25bc" : " \u25b2") : "";
+        th.setAttribute("aria-sort", on ? (sortDesc ? "descending" : "ascending") : "none");
+      });
+    }
+    tbl.querySelector("thead").addEventListener("click", function (e) {
+      const th = e.target.closest ? e.target.closest("th.sortable") : null;
+      if (!th) return;
+      const k = th.getAttribute("data-k");
+      if (k === sortKey) sortDesc = !sortDesc; else { sortKey = k; sortDesc = true; }
+      renderRows();
+    });
+    renderRows();
     const wrap = document.createElement("div"); wrap.className = "reg-scroll"; wrap.appendChild(tbl);
     box.appendChild(wrap);
     if (ts.length > 200) {
