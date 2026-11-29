@@ -36,6 +36,8 @@ DATA_FILES = (
     + ["data/sites/cortes2013.tsv", "data/sites/dhalluin2023.tsv", "data/sites/ju2024.tsv"]
     + ["data/sites/shell2015.tsv", "data/junctions/junctions.tsv", "data/genes/essentiality.tsv",
        "data/expression_rnaseq_flags.tsv"]
+    + ["data/regulators/targets.tsv", "data/regulators/motifs.tsv",
+       "data/regulators/predicted_sites.tsv", "data/regulators/enrichment.tsv"]
     + [f"work/{k}.{s}" for k in KEYS
        for s in ("genes.tsv", "replicons.tsv", "proteins.faa", "pfam.tsv", "cog.tsv",
                  "alphafold.tsv")]
@@ -85,6 +87,15 @@ data/genes/essentiality.tsv       TnSeq calls (DeJesus et al. 2017) and CRISPRi 
                                   polar-effect note. CC BY 4.0.
 data/expression_rnaseq_flags.tsv  RNA-seq series flagged for read sharing between
                                   overlapping genes.
+data/regulators/                  Regulator binding from ChIP-seq and the matched overexpression
+                                  experiments (Minch et al. 2015, Nat Commun 6:5829, CC BY 4.0):
+                                  targets.tsv one row per regulator-target pair in the promoter
+                                  window; motifs.tsv the published consensus plus matrices
+                                  re-derived from the released peak sequences with MEME;
+                                  predicted_sites.tsv a FIMO scan of every promoter, each site
+                                  carrying how often that regulator's predictions the ChIP
+                                  experiment confirmed; enrichment.tsv COG and KEGG enrichment of
+                                  each bound set, Benjamini-Hochberg corrected.
 work/*.genes.tsv, *.replicons.tsv, *.proteins.faa
                                   Genes and proteins read from the GenBank files.
 work/orthologs.tsv                Reciprocal best hits (DIAMOND) to each related genome.

@@ -85,6 +85,7 @@ Interacting with the browser:
 - **Display options** switch the expression data and the color scale (including a color-blind safe one), choose operon tracks and where their bars go, and turn on transcription start sites and 3' ends where a data set has them. Everything below is off by default, so the default picture stays as it was:
   - **Unexpected coupling** colors each diamond by how far its r lies above or below the genome-wide typical r for pairs with the same spacing (genes apart, orientation and, for neighbors, the gap in bp). Neighbors that are less coupled than their spacing predicts may be separated by a promoter or terminator.
   - **Junction features** add a strip under the genes with one mark per junction between same-strand neighbors: a start site at the downstream gene (filled arrowhead when the transcript is leaderless), an antisense start running back across the junction, a predicted terminator hairpin, and the share of RNA molecules that read through. Hover a mark for its values and sources.
+  - **Predicted binding sites** mark each promoter where a regulator's motif matches. Every mark carries the share of that regulator's predictions the binding experiment confirmed, so a prediction from a regulator with a sharp motif counts for more than one from a regulator with a vague motif; by default only regulators at a fifth or better are drawn. Hover for the match and the regulator-to-target correlation, click for its scatter plot.
   - **Data checks** hatch diamonds whose two genes share long stretches of DNA sequence; their correlation is partly technical, because array probes cross-hybridize and RNA-seq reads map to both copies. The hover text warns about these pairs whether or not the hatching is on.
 
 ### Which experiments drive a correlation?
@@ -100,6 +101,18 @@ Treat the stars as leads, not findings. They correct only across the classes of 
 ![Gene panel for Rv3717, a hypothetical protein, with its orthologs' domains](docs/images/gene_panel_2026-11-28.png)
 
 Many genes are annotated only as "hypothetical protein" in the reference genome, while their orthologs in other species carry a real annotation. Clicking the center gene lines up the protein domain architecture (Pfam) of the gene and its orthologs, drawn to scale, with COG functional categories. A yellow box gathers the clues, and a **3D** badge beside each protein opens its AlphaFold predicted structure. Rv3717 above, a "hypothetical protein" in H37Rv, is an N-acetylmuramoyl-L-alanine amidase (a cell-wall hydrolase) in all five related genomes and carries the matching Pfam domain.
+
+### What does a transcription factor control?
+
+![The Regulation tab for KstR: its binding motif as a sequence logo, the functions enriched among the genes it binds, and each target with its effect and correlation](docs/images/regulation_2026-11-29.png)
+
+Clicking a gene that is a regulator adds a second tab to its dialog. It shows the binding motif as a sequence logo, the functions over-represented among the genes it binds, and every bound gene with three independent pieces of evidence side by side: how far the site sits from the gene's start, what happened to that gene when the regulator was overexpressed, and how the two genes correlate across the expression compendium. Correlations for these pairs are computed at build time, because the triangle itself stores only nearby pairs.
+
+![Predicted binding sites marked in each promoter, under the gene row](docs/images/browser_tfsites_2026-11-29.png)
+
+The three lines of evidence are worth keeping apart. Binding and the overexpression response come from the same experiment and share its assumptions; the correlation is measured on unrelated public data, so agreement between them is corroboration and disagreement is worth a look. In the tuberculosis example the regulator was overexpressed from an induced promoter, far above its natural level, so binding there need not occur at native concentrations and need not change transcription: about 16% of bound genes change expression at all. Two-thirds of the binding sites in that study lie away from gene starts and are not listed.
+
+Enrichment is reported two ways, labeled per row. **ORA** is a hypergeometric test on the bound set: it says what a regulon is for. **GSEA** ranks the bound genes by how strongly they are bound and asks whether a category sits at the strong end: it says which part of a regulon the regulator grips hardest. On the tuberculosis data ORA finds far more (105 results against 7), but the only significant result for DosR came from GSEA, so both are kept. Benjamini-Hochberg is applied within each regulator, method and ontology, and only q ≤ 0.1 reaches the browser.
 
 ## Build a browser for your own organism
 
@@ -136,6 +149,10 @@ This writes `my_genome/config.yaml`, a commented template, and an empty `my_geno
 | Start sites and 3' ends (optional) | Tab-separated: `replicon`, `position`, `strand`, `type` (`start` or `end`), optional `class`, `condition`, `score` | dRNA-seq, Term-seq or similar |
 | Junction features (optional) | Tab-separated: `upstream`, `downstream` (gene IDs), and any of `start` (`none`, `leadered`, `leaderless`), `antisense` (0/1), `terminator` (`none`, `noncanonical`, `canonical`) with `terminator_mfe`, `readthrough` (0 to 1) with `readthrough_n`; `junctions:` in the config | Your own site maps and terminator predictions; see `examples/tuberculosis/build_extras.py` |
 | Per-gene tables (optional) | Tab-separated: `gene`, then the columns listed under `columns:`, optional `note`; shown in the gene dialog (`gene_tables:` in the config) | Essentiality screens or any other per-gene calls |
+| Regulator targets (optional) | Tab-separated: `regulator`, `target`, optional `distance`, `effect` (`IND`, `REP`, `no`, `NA`), `effect_size`, `effect_p`; `regulators:` in the config | ChIP-seq or equivalent binding data, with a perturbation experiment if you have one |
+| Regulator motifs (optional) | Tab-separated: `regulator`, `consensus`, optional `pwm` (A,C,G,T per position, positions separated by `;`), `e_value`, `n_sites` | Motif discovery on your own binding data |
+| Predicted sites (optional) | Tab-separated: `regulator`, `target`, `offset`, `strand`, `score`, `p`, `matched_sequence`, `chip`, `precision` | A motif scan of promoters, calibrated against the binding data |
+| Enrichment (optional) | Tab-separated: `regulator`, `ontology`, `method`, `label`, `n_hit`, `n_set`, `stat`, `q`; already corrected and filtered | Any enrichment tool; see `examples/tuberculosis/build_enrichment.py` |
 | Flagged series (optional) | Tab-separated: `series`, `reason`; `flagged_series:` under an expression data set | Your own quality checks |
 
 Gene pairs that share long stretches of DNA sequence are found automatically from the reference genome (at least 20% of the shorter gene's 25-mers, not counting any physical overlap); `similar_pairs: false` in the config turns this off.
@@ -201,6 +218,8 @@ If the new browser replaces an older site that had one page per gene, `gene_page
 | `python -I build_expression_rnaseq.py` | The same for processed RNA-seq tables in GEO, then the combined microarray + RNA-seq set | 450 MB |
 | `python -I fetch_operons.py` | Published operon maps (needs DIAMOND to map one set's CDC1551 locus tags) | small |
 | `python -I fetch_sites.py` | Published transcription start sites and 3' ends | small |
+| `python -I build_regulators.py --meme BIN --scan BIN --genome data/NC_000962.3.gbk.gz` | Regulator targets and binding motifs from the Minch 2015 supplement, which it downloads; `--meme` derives position weight matrices from the peak sequences, one process per regulator; `--scan` then looks for those motifs in every promoter and records how often each regulator's predictions the ChIP experiment confirmed | small |
+| `python -I build_enrichment.py --kegg-dir DIR` | COG and KEGG enrichment of each regulator's bound genes, by hypergeometric test and by pre-ranked GSEA | |
 | `python -I build_extras.py` | Junction features from the site maps (start-site class, antisense starts); with `--analysis DIR`, also terminator calls, SEnd-seq readthrough, essentiality calls and flagged RNA-seq series from per-junction and per-gene tables of the follow-up analysis | |
 | `ocb build config.yaml` | Orthologs, Pfam/COG domains (about 1 GB of databases, once), AlphaFold links, correlations; writes `site/` | 1 GB |
 
@@ -221,8 +240,8 @@ Each [release](https://github.com/BrianKWeiner/operon-correlation-browser/releas
 
 | Release file | Contents |
 |---|---|
-| `ocb-tuberculosis-data.zip` (130 MB) | Everything `config.yaml` reads, at the paths it expects: the six genomes; the microarray, RNA-seq and combined expression matrices (genes × GEO samples, log2, as deposited and not normalized across series); per-sample and per-series tables recording strain, value type, transform and the reason for every rejection; condition classes; the Roback 2007 and Uplekar 2013 operon maps; the Cortes 2013, D'Halluin 2023 and Ju 2024 start and 3' end maps; the junction features, essentiality calls and flagged RNA-seq series; and the gene, ortholog, Pfam, COG and AlphaFold tables. Includes `DATA_README.txt` and SHA256 checksums. |
-| `ocb-tuberculosis-site.zip` (43 MB) | The finished public browser; `scripts/get_demo.sh` downloads and opens it. |
+| `ocb-tuberculosis-data.zip` (130 MB) | Everything `config.yaml` reads, at the paths it expects: the six genomes; the microarray, RNA-seq and combined expression matrices (genes × GEO samples, log2, as deposited and not normalized across series); per-sample and per-series tables recording strain, value type, transform and the reason for every rejection; condition classes; the Roback 2007 and Uplekar 2013 operon maps; the Cortes 2013, D'Halluin 2023 and Ju 2024 start and 3' end maps; the junction features, essentiality calls and flagged RNA-seq series; the regulator targets, binding motifs, predicted sites and enrichment; and the gene, ortholog, Pfam, COG and AlphaFold tables. Includes `DATA_README.txt` and SHA256 checksums. |
+| `ocb-tuberculosis-site.zip` (45 MB) | The finished public browser; `scripts/get_demo.sh` downloads and opens it. |
 
 The REMap operon maps are not included, because their supplement carries no reuse licence; a build from the release simply skips them, and `fetch_operons.py` downloads them for a local build. GEO data are public, and none of the series used carries an explicit reuse restriction. The operon maps keep their CC BY-NC license and the site maps their CC BY license. Cite the GEO series (listed with PubMed IDs in the `*_series.tsv` files) and the original publications when you use these data.
 
@@ -233,6 +252,8 @@ The REMap operon maps are not included, because their supplement carries no reus
 | Expression | Microarray: 3,170 public H37Rv samples from 130 GEO series (61 platforms, about 1,800 of them dual-dye), as deposited. RNA-seq: 2,231 samples from 123 GEO series, from the submitters' processed tables. Each z-scored within each series; the viewer switches between microarray, RNA-seq and both combined |
 | Operons | REMap, Pelly et al. 2016 ([PMID 27450008](https://pubmed.ncbi.nlm.nih.gov/27450008/)), stationary then exponential phase, local builds only because its data carry no reuse licence; Uplekar et al. 2013 ([PMID 23222129](https://pubmed.ncbi.nlm.nih.gov/23222129/)); Roback et al. 2007 ([PMID 17652327](https://pubmed.ncbi.nlm.nih.gov/17652327/)) |
 | Start sites and 3' ends | Cortes et al. 2013 dRNA-seq ([PMID 24268774](https://pubmed.ncbi.nlm.nih.gov/24268774/)); D'Halluin et al. 2023 Term-seq ([PMID 37096044](https://pubmed.ncbi.nlm.nih.gov/37096044/)); Ju et al. 2024 SEnd-seq ([PMID 38418874](https://pubmed.ncbi.nlm.nih.gov/38418874/)) |
+| Regulator binding | ChIP-seq of 143 FLAG-tagged regulators and the matched overexpression experiments, Minch et al. 2015 ([PMID 25581030](https://pubmed.ncbi.nlm.nih.gov/25581030/)), CC BY 4.0. Motifs re-derived from the released peak sequences with MEME; 68 of 127 regulators get a full matrix. Predicted sites from a FIMO scan of promoters at p ≤ 1e-5, each carrying its regulator's measured confirmation rate |
+| Enrichment | COG from this build's own annotation; KEGG pathways for *M. tuberculosis* H37Rv from the KEGG REST API |
 | Junction features | Start-site class and antisense starts from the three site maps; terminator hairpins from a ViennaRNA scan of each junction (canonical: at least 10 kcal/mol followed by four or more U); readthrough from Ju et al. 2024 SEnd-seq molecules (GEO GSE211992, log phase) |
 | Essentiality | TnSeq, DeJesus et al. 2017 ([PMID 28096490](https://pubmed.ncbi.nlm.nih.gov/28096490/)); CRISPRi, Bosch et al. 2021 ([PMID 34297925](https://pubmed.ncbi.nlm.nih.gov/34297925/)); both CC BY 4.0 |
 | Domains | Pfam 39.0 (gathering thresholds) and COG via CDD 3.22; predicted structures from AlphaFold DB via UniProt |
