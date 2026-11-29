@@ -20,6 +20,27 @@ cd operon-correlation-browser
 scripts/get_demo.sh            # downloads the prebuilt site from the latest release and opens it
 ```
 
+**Rebuild the tuberculosis browser from public data** (downloads about 2 GB; the first run takes a couple of hours, mostly NCBI downloads, and reruns reuse everything already downloaded):
+
+```bash
+git clone https://github.com/BrianKWeiner/operon-correlation-browser
+cd operon-correlation-browser
+python3 -m venv .venv && .venv/bin/pip install -e ".[annotate]"   # Python 3.10+
+conda install -c bioconda diamond blast                            # orthologs; COG domains
+cd examples/tuberculosis
+../../.venv/bin/python fetch_data.py                       # 6 genomes from NCBI (GenBank)
+../../.venv/bin/ocb build config.yaml --stage ingest       # gene tables the scripts below need
+../../.venv/bin/python -I build_expression.py              # GEO microarray compendium
+../../.venv/bin/python -I categorize_samples.py            # condition classes for the microarrays
+../../.venv/bin/python -I build_expression_rnaseq.py       # GEO RNA-seq compendium + combined set
+../../.venv/bin/python -I fetch_operons.py                 # published operon maps
+../../.venv/bin/python -I fetch_sites.py                   # transcription start sites and 3' ends
+../../.venv/bin/ocb build config.yaml                      # all stages; writes site/
+../../.venv/bin/ocb serve site                             # or open site/index.html
+```
+
+Details of each step are in [the tuberculosis example](#the-m-tuberculosis-h37rv-example).
+
 **Build a browser for your own genome:**
 
 ```bash
@@ -44,7 +65,7 @@ Interacting with the browser:
 
 - **Navigate** with the arrow buttons (1, 5 or 10 genes; hovering one makes its target gene blink), the search box (locus tag, gene name or product words such as "ATP synthase", with suggestions as you type), the keyboard (`[` `]` `{` `}`, `/` to search), or by clicking any gene to center it. Every view has its own link.
 - **Click a diamond** for a scatter plot of the two genes across all samples, colored by experimental condition (below).
-- **Click the center gene** for its protein domains next to those of its orthologs (below).
+- **Click the center gene** for its protein domains next to those of its orthologs, with links to AlphaFold predicted structures (below).
 - **Display options** switch the color scale, choose operon tracks, and turn on transcription start sites and 3' ends where a data set has them.
 
 ### Which experiments drive a correlation?
@@ -59,7 +80,7 @@ Treat the stars as leads, not findings. They correct only across the classes of 
 
 ![Gene panel for Rv3717, a hypothetical protein, with its orthologs' domains](docs/images/gene_panel.png)
 
-Many genes are annotated only as "hypothetical protein" in the reference genome, while their orthologs in other species carry a real annotation. Clicking the center gene lines up the protein domain architecture (Pfam) of the gene and its orthologs, drawn to scale, with COG functional categories. A yellow box gathers the clues. Rv3717 above, a "hypothetical protein" in H37Rv, is an N-acetylmuramoyl-L-alanine amidase (a cell-wall hydrolase) in all five related genomes and carries the matching Pfam domain.
+Many genes are annotated only as "hypothetical protein" in the reference genome, while their orthologs in other species carry a real annotation. Clicking the center gene lines up the protein domain architecture (Pfam) of the gene and its orthologs, drawn to scale, with COG functional categories. A yellow box gathers the clues, and a **3D** badge beside each protein opens its AlphaFold predicted structure. Rv3717 above, a "hypothetical protein" in H37Rv, is an N-acetylmuramoyl-L-alanine amidase (a cell-wall hydrolase) in all five related genomes and carries the matching Pfam domain.
 
 ## Build a browser for your own organism
 
@@ -73,6 +94,7 @@ Python 3.10 or later. Two optional tools, both on bioconda (`conda install -c bi
 
 - [DIAMOND](https://github.com/bbuchfink/diamond) finds orthologs. You can skip it if you supply your own ortholog table.
 - BLAST+ (`rpsblast`) and `pip install "operon-correlation-browser[annotate] @ git+https://github.com/BrianKWeiner/operon-correlation-browser"` add COG categories and Pfam domains. The databases (about 0.9 GB) are downloaded once.
+- `alphafold: true` under `annotation:` in the config links each protein to its [AlphaFold DB](https://alphafold.ebi.ac.uk/) predicted structure through UniProt (a small download per genome, no extra tools). The gene panel then shows a **3D** link beside every protein that has a prediction.
 
 ### 2. Start a project
 
@@ -142,32 +164,35 @@ ocb build config.yaml --public --output site_public
 
 ## The *M. tuberculosis* H37Rv example
 
-`examples/tuberculosis/` rebuilds the original browser with current public data. Each script downloads into `data/`, which is never committed.
+`examples/tuberculosis/` rebuilds the original browser with current public data. Each script downloads into `data/` (git-ignored, never committed), skips files it already has, and can be rerun after an interruption. Downloaded files are treated as data only, hence `python -I`. NCBI is queried at most three times per second.
 
-```bash
-cd examples/tuberculosis
-python fetch_data.py               # six genomes from NCBI
-python -I build_expression.py      # GEO microarray compendium
-python categorize_samples.py       # condition classes
-python -I fetch_operons.py         # published operon maps
-python -I fetch_sites.py           # start sites and 3' ends
-ocb build config.yaml
-```
+| Step | What it does | Download |
+|---|---|---|
+| `python fetch_data.py` | The six genomes as GenBank files, checked against `CHECKSUMS.sha256` | 30 MB |
+| `ocb build config.yaml --stage ingest` | Gene tables in `work/`, which the scripts below use to map identifiers | |
+| `python -I build_expression.py` | Searches GEO for *M. tuberculosis* microarray series, downloads each series matrix and platform table, keeps H37Rv and H37Rv-derived samples, maps probes to Rv locus tags; writes `data/expression_microarray*.tsv` with a reason for every rejected series and sample | 240 MB |
+| `python -I categorize_samples.py` | Assigns each microarray sample a condition class for the scatter plots | |
+| `python -I build_expression_rnaseq.py` | The same for processed RNA-seq tables in GEO, then the combined microarray + RNA-seq set | 450 MB |
+| `python -I fetch_operons.py` | Published operon maps (needs DIAMOND to map one set's CDC1551 locus tags) | small |
+| `python -I fetch_sites.py` | Published transcription start sites and 3' ends | small |
+| `ocb build config.yaml` | Orthologs, Pfam/COG domains (about 1 GB of databases, once), AlphaFold links, correlations; writes `site/` | 1 GB |
+
+`python -I check_expression_null.py` is an optional check that operon-like neighbors correlate more than chance in each compendium.
 
 | Part | Source |
 |---|---|
 | Reference | *M. tuberculosis* H37Rv, NC_000962.3 |
 | Related genomes | *M. leprae* TN, *M. avium* 104, *M. smegmatis* MC2 155, *Rhodococcus* sp. RHA1, *Streptomyces avermitilis* MA-4680 |
-| Expression | 3,148 public microarray samples from 130 GEO series, as deposited, z-scored within each series |
+| Expression | Microarray: 3,145 public H37Rv samples from 115 GEO series (61 platforms, about 1,800 of them dual-dye), as deposited. RNA-seq: 2,231 samples from 123 GEO series, from the submitters' processed tables. Each z-scored within each series; the viewer switches between microarray, RNA-seq and both combined |
 | Operons | Roback et al. 2007 ([PMID 17652327](https://pubmed.ncbi.nlm.nih.gov/17652327/)); Uplekar et al. 2013 ([PMID 23222129](https://pubmed.ncbi.nlm.nih.gov/23222129/)); REMap, Pelly et al. 2016 ([PMID 27450008](https://pubmed.ncbi.nlm.nih.gov/27450008/)), local builds only because its data carry no reuse licence |
 | Start sites and 3' ends | Cortes et al. 2013 dRNA-seq ([PMID 24268774](https://pubmed.ncbi.nlm.nih.gov/24268774/)); D'Halluin et al. 2023 Term-seq ([PMID 37096044](https://pubmed.ncbi.nlm.nih.gov/37096044/)); Ju et al. 2024 SEnd-seq ([PMID 38418874](https://pubmed.ncbi.nlm.nih.gov/38418874/)) |
-| Domains | Pfam 39.0 (gathering thresholds) and COG via CDD 3.22 |
+| Domains | Pfam 39.0 (gathering thresholds) and COG via CDD 3.22; predicted structures from AlphaFold DB via UniProt |
 
 ## How it works
 
 1. **Ingest** reads the GenBank files: genes, products, strands, protein sequences.
 2. **Orthology** finds reciprocal best hits with DIAMOND between the reference and each related genome. Each reference gene gets at most one ortholog per genome, so paralogs and gene families are a known limitation.
-3. **Annotate** (optional) assigns Pfam domains with HMMER and COG categories with RPS-BLAST.
+3. **Annotate** (optional) assigns Pfam domains with HMMER and COG categories with RPS-BLAST, and links proteins to AlphaFold DB structures through UniProt.
 4. **Correlate** normalizes the expression data and computes Pearson correlations between genes within 30 positions of each other, wrapping around circular chromosomes.
 5. **Operons** reads the operon prediction files.
 6. **Bundle** writes the site: one HTML page, the viewer script, and the data.
