@@ -3052,6 +3052,10 @@
   function drawQuick() {
     const box = document.getElementById("quick");
     if (!box) return;
+    // A slide renders the figure wider than the window for the duration of the animation.
+    // Measuring against that geometry would fling the chips to a different place and back, so
+    // they are left exactly where they are until the slide has finished.
+    if (sliding) return;
     const groups = quickGroups();
     if (!groups.length) { box.hidden = true; return; }
     box.hidden = false;
@@ -3103,6 +3107,7 @@
    */
   let quickRO = null;
   function placeQuick(box) {
+    if (sliding) return;                 // see drawQuick: the geometry is transient mid-slide
     const fig = document.getElementById("figure");
     if (!fig) return;
     if (!quickRO && window.ResizeObserver) {

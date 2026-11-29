@@ -703,3 +703,27 @@ def test_viewer_quick_chips_stay_out_of_the_figure(page):
     resets = pg.locator("#quick .chip.reset")
     assert resets.count() == 2, "a reset on each side"
     assert not errors
+
+
+def test_viewer_quick_chips_hold_still_during_a_slide(page):
+    """A multi-gene step renders the figure wider than the window while it animates. The chips
+    must not be re-measured against that, or they jump to the top and back."""
+    pg, errors = page
+    if pg.locator("#quick .chip").count() == 0:
+        pytest.skip("this fixture has no switchable groups")
+    pg.wait_for_timeout(200)
+    top = (
+        "() => { const c = document.querySelector('#quick .chip');"
+        " return c ? Math.round(c.getBoundingClientRect().top) : null }"
+    )
+    before = pg.evaluate(top)
+    btn = pg.locator("#nav .btn.navarrow[data-step='10']")
+    if btn.count() == 0:
+        pytest.skip("no ten-gene step button")
+    btn.click()
+    seen = set()
+    for _ in range(12):
+        pg.wait_for_timeout(45)
+        seen.add(pg.evaluate(top))
+    assert seen == {before}, f"chips moved during the slide: {sorted(seen)} (started {before})"
+    assert not errors
