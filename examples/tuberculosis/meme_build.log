@@ -1,0 +1,10 @@
+wrote data/regulators/targets.tsv (7248 rows)
+  MEME 10/67
+  MEME 20/67
+  MEME 30/67
+  MEME 40/67
+  MEME 50/67
+  MEME 60/67
+MEME matrices: 67 of 67 regulators with >= 20 peaks
+wrote data/regulators/motifs.tsv (126 rows)
+143 regulators, 7248 target rows; 126 motifs (67 with a matrix)

@@ -6,6 +6,7 @@
   --ink-2: #555;
   --ink-3: #767676;         /* lightest text that still passes 4.5:1 on white */
   --accent: #c94040;
+  --accent-warm: #f2c200;   /* highlight underline, e.g. the active expression data set */
   --btn: #6f6f6f;
   --btn-hover: #4d4d4d;
   --line: #d0d0d0;
@@ -214,7 +215,9 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
   display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 64px; }
 #ds-switch button:first-child { border-left: 0; }
 #ds-switch button:hover { background: #333; color: #fff; }
-#ds-switch button[aria-pressed="true"] { background: #fff; color: #000; font-weight: bold; }
+#ds-switch button[aria-pressed="true"] { background: #222; color: #fff; font-weight: bold; }
+#ds-switch button[aria-pressed="true"] .ds-name { box-shadow: inset 0 -3px 0 var(--accent-warm, #f2c200); padding-bottom: 1px; }
+#ds-switch button[aria-pressed="true"]:hover { background: #333; }
 
 /* The gene a jump button would center on blinks while the button is hovered or focused */
 @keyframes nav-blink { 0%, 100% { stroke: #000; stroke-width: 3.5; } 50% { stroke: var(--accent); stroke-width: 1; } }
@@ -271,3 +274,34 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
 .jxkey-t { font-size: 9.5px; fill: #444; }
 .jxmark:focus { outline: none; }
 .jxmark:focus .jxhit { stroke: #000; stroke-width: 1.5; }
+
+/* Gene dialog tabs and the regulation panel */
+.dlg-tabs { display: flex; gap: 4px; border-bottom: 1px solid #d7dbe0; margin: 10px 0 12px; flex-wrap: wrap; }
+.dlg-tab { appearance: none; background: none; border: 0; border-bottom: 2px solid transparent;
+  padding: 7px 12px; font: inherit; font-size: 13px; color: #555; cursor: pointer; }
+.dlg-tab:hover { color: #111; }
+.dlg-tab.on { color: #111; font-weight: 600; border-bottom-color: #2b6cb0; }
+.regpanel .reg-h { font-weight: 600; margin: 14px 0 6px; }
+.regpanel .reg-h:first-child { margin-top: 0; }
+.regpanel .reg-cons code { font-size: 14px; letter-spacing: 0.5px; }
+.regpanel .reg-meta { margin: 2px 0 0; font-size: 12px; }
+.regpanel .logo { display: block; margin: 2px 0 4px; max-width: 100%; }
+.reg-sum { margin: 2px 0 8px; display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; font-size: 13px; }
+.eff { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 12px; }
+.eff.up { background: #fde7e7; color: #a01818; }
+.eff.down { background: #e5effb; color: #14508f; }
+.eff.flat { background: #eef0f2; color: #5a6168; }
+.reg-scroll { max-height: 340px; overflow: auto; border: 1px solid #e3e6e9; border-radius: 4px; }
+.reg-table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.reg-table th { position: sticky; top: 0; background: #f6f7f9; text-align: left; font-weight: 600;
+  padding: 5px 8px; border-bottom: 1px solid #e3e6e9; }
+.reg-table td { padding: 4px 8px; border-bottom: 1px solid #f0f2f4; }
+.reg-table td.num, .reg-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.reg-table tr:last-child td { border-bottom: 0; }
+.linkbtn { appearance: none; background: none; border: 0; padding: 0; font: inherit; color: #14508f;
+  text-decoration: underline; cursor: pointer; }
+.reg-caveat { margin: 10px 0 0; font-size: 12px; color: #8a4b00; }
+.tfsite { cursor: pointer; }
+.tfsite:focus { outline: none; }
+.tfsite:focus path { stroke: #000; stroke-width: 2; }
+.tfsite:hover path { stroke: #000; stroke-width: 1.6; }

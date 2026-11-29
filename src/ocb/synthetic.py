@@ -352,6 +352,7 @@ def make_synthetic(seed: int = 7) -> dict:
         "similar_pairs": _similar_pairs(ref_genes),
         "junctions": _junctions(rng, ref_genes),
         "gene_tables": _gene_tables(ref_genes),
+        "regulators": _regulators(rng, ref_genes),
         "site_sets": [
             {
                 "key": "tss",
@@ -426,6 +427,61 @@ def _gene_tables(ref_genes):
             "rows": rows,
         }
     ]
+
+
+def _regulators(rng, ref_genes):
+    """Two regulators: one with a position weight matrix, one with a consensus string only."""
+    ids = [g["id"] for g in ref_genes]
+    tf_pwm, tf_cons = ids[20], ids[60]
+    pwm = []
+    for base in "ACGTACGTAC":
+        col = [0.05, 0.05, 0.05, 0.05]
+        col["ACGT".index(base)] = 0.85
+        pwm.append(col)
+    tfs = {}
+    for tf, motif in ((tf_pwm, {"consensus": "ACGTACGTAC", "pwm": pwm, "e_value": 1e-9,
+                                "n_sites": 120}),
+                      (tf_cons, {"consensus": "ttGACAnnTGTCaa"})):  # fmt: skip
+        targets = []
+        for k, g in enumerate(ids[:: max(1, len(ids) // 14)][:14]):
+            effect = ("IND", "REP", "no")[k % 3]
+            targets.append({
+                "g": g,
+                "d": -120 + 17 * k,
+                "e": effect,
+                "lfc": round((1.4 if effect == "IND" else -1.4 if effect == "REP" else 0.05)
+                             + rng.uniform(-0.2, 0.2), 2),
+                "p": round(10 ** -rng.uniform(1, 6), 6),
+                "r": {"synthetic": round(rng.uniform(-0.9, 0.9), 3)} if g != tf else {},
+            })  # fmt: skip
+        tfs[tf] = {"motif": motif, "targets": targets}
+    sites = []
+    for k, g in enumerate(ids[10:28]):
+        tf = tf_pwm if k % 2 == 0 else tf_cons
+        sites.append({
+            "tf": tf,
+            "g": g,
+            "o": -200 + 11 * k,
+            "s": "+" if k % 3 else "-",
+            "sc": round(8 + k / 3, 2),
+            "p": 10 ** -(5 + k % 3),
+            "seq": "ACGTACGTAC",
+            "chip": k % 4 == 0,
+            # tf_pwm is a well-calibrated regulator, tf_cons a poorly calibrated one
+            "prec": 0.45 if tf == tf_pwm else 0.05,
+            "r": {"synthetic": round(rng.uniform(-0.9, 0.9), 3)},
+        })  # fmt: skip
+    return {
+        "sites": sites,
+        "sites_note": "Synthetic predicted sites.",
+        "name": "DNA binding (synthetic)",
+        "source": "Synthetic binding map",
+        "url": None,
+        "effect_label": "when the regulator is overexpressed",
+        "caveat": "Synthetic data: binding need not mean regulation.",
+        "datasets": ["synthetic"],
+        "tfs": tfs,
+    }
 
 
 def _annotation(rng, ref_genes, comparisons, orthologs):

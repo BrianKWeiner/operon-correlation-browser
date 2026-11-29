@@ -1,5 +1,8 @@
 import gzip
 import json
+from types import SimpleNamespace
+
+import numpy as np
 
 import pytest
 from Bio import SeqIO
@@ -343,3 +346,58 @@ def test_gene_pages_redirect_and_cleanup(tmp_path):
     write_site(data, tmp_path, gene_pages=False)
     assert not (tmp_path / "Rv0001.html").exists() and not (tmp_path / "gene_pages.txt").exists()
     assert (tmp_path / "index.html").exists()
+
+
+def test_build_with_regulators(tmp_path, monkeypatch):
+    """A regulators block loads targets and motifs, computes regulator-to-target correlations
+    from the expression values, and leaves a regulator's correlation with itself out."""
+    from ocb.pipeline import _read_regulators
+
+    work = tmp_path / "work"
+    work.mkdir()
+    genes = [f"G{i:03d}" for i in range(6)]
+    rows = np.array([
+        [1.0, 2.0, 3.0, 4.0],
+        [1.0, 2.0, 3.0, 4.0],      # G001 tracks G000 exactly
+        [4.0, 3.0, 2.0, 1.0],      # G002 is its mirror
+        [1.0, 1.0, 1.0, 1.0],
+        [2.0, 1.0, 4.0, 3.0],
+        [0.0, 1.0, 0.0, 1.0],
+    ])  # fmt: skip
+    np.savez(work / "ds.values.npz", values=rows, genes=np.array(genes),
+             samples=np.array(["s1", "s2", "s3", "s4"]))  # fmt: skip
+
+    d = tmp_path / "data"
+    d.mkdir()
+    (d / "targets.tsv").write_text(
+        "# header comment\n"
+        "regulator\ttarget\tdistance\teffect\teffect_size\teffect_p\n"
+        "G000\tG000\t-5\tno\t0.1\t0.9\n"
+        "G000\tG001\t-40\tIND\t2.5\t0.001\n"
+        "G000\tG002\t12\tREP\t-1.5\t0.004\n"
+        "G000\tNOPE\t3\tno\t0\t1\n"
+    )
+    (d / "motifs.tsv").write_text(
+        "regulator\tconsensus\te_value\tn_sites\tpwm\n"
+        "G000\tACGT\t1e-9\t12\t0.9,0.03,0.03,0.04;0.03,0.9,0.03,0.04\n"
+        "G004\tttGACA\t0.004\t7\t\n"
+    )
+    cfg = SimpleNamespace(
+        path=tmp_path / "config.yaml", work_dir=work,
+        raw={"regulators": {"name": "Binding", "file": "data/targets.tsv",
+                            "motifs": "data/motifs.tsv", "source": "synthetic"}},
+    )  # fmt: skip
+    rep = SimpleNamespace(genes=[SimpleNamespace(id=g) for g in genes])
+    out = _read_regulators(cfg, [rep], [{"key": "ds", "name": "DS"}], log=lambda *a: None)
+
+    assert set(out["tfs"]) == {"G000", "G004"}
+    t = {x["g"]: x for x in out["tfs"]["G000"]["targets"]}
+    assert set(t) == {"G000", "G001", "G002"}, "a target outside the reference is dropped"
+    assert t["G001"]["r"]["ds"] == 1.0
+    assert t["G002"]["r"]["ds"] == -1.0
+    assert t["G000"]["r"] == {}, "no correlation of a regulator with itself"
+    assert t["G001"]["e"] == "IND" and t["G001"]["lfc"] == 2.5
+    assert out["tfs"]["G000"]["targets"][0]["g"] == "G001", "induced targets sort first"
+    assert len(out["tfs"]["G000"]["motif"]["pwm"]) == 2
+    assert "pwm" not in out["tfs"]["G004"]["motif"]
+    assert out["tfs"]["G004"]["motif"]["consensus"] == "ttGACA"

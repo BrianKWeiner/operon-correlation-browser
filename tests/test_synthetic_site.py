@@ -317,3 +317,97 @@ def test_viewer_track_order_and_junction_keyboard(page):
     pg.evaluate("location.hash = '#SYN0068'")
     pg.wait_for_timeout(100)
     assert not errors
+
+
+def test_viewer_regulation_tab(page):
+    """A regulator gets a second dialog tab with its motif, its targets and their effects;
+    an ordinary gene keeps the single-panel dialog."""
+    pg, errors = page
+    tfs = pg.evaluate("Object.keys(window.OCB_DATA.regulators.tfs)")
+    assert len(tfs) == 2
+    tf_pwm = pg.evaluate("Object.entries(window.OCB_DATA.regulators.tfs).find(e => e[1].motif.pwm)[0]")
+    tf_cons = [t for t in tfs if t != tf_pwm][0]
+
+    pg.evaluate(f"location.hash = '#{tf_pwm}'")
+    pg.wait_for_timeout(150)
+    pg.locator(f'#main .gene[aria-label^="{tf_pwm}"]').first.click()
+    pg.wait_for_timeout(250)
+    tabs = pg.locator("dialog[open] .dlg-tab")
+    assert tabs.count() == 2
+    assert "Regulation" in tabs.nth(1).inner_text()
+    tabs.nth(1).click()
+    pg.wait_for_timeout(200)
+    dlg = pg.locator("dialog[open]")
+    assert dlg.locator("svg.logo").count() == 1, "a matrix should draw a sequence logo"
+    assert dlg.locator(".reg-table tbody tr").count() == 14
+    assert "induced" in dlg.locator(".reg-sum").inner_text()
+    assert "need not mean regulation" in dlg.inner_text()
+    # Clicking a target centers the view on it.
+    target = dlg.locator(".reg-table .linkbtn").first.inner_text()
+    dlg.locator(".reg-table .linkbtn").first.click()
+    pg.wait_for_timeout(250)
+    assert pg.evaluate("location.hash").lstrip("#").split("&")[0] == target
+
+    # A regulator with only a consensus string shows the string, not a logo.
+    pg.evaluate(f"location.hash = '#{tf_cons}'")
+    pg.wait_for_timeout(150)
+    pg.locator(f'#main .gene[aria-label^="{tf_cons}"]').first.click()
+    pg.wait_for_timeout(250)
+    pg.locator("dialog[open] .dlg-tab").nth(1).click()
+    pg.wait_for_timeout(200)
+    assert pg.locator("dialog[open] svg.logo").count() == 0
+    assert "ttGACAnnTGTCaa" in pg.locator("dialog[open] .reg-cons").inner_text()
+    pg.keyboard.press("Escape")
+
+    # An ordinary gene has no tab bar at all.
+    pg.wait_for_timeout(200)
+    plain = pg.evaluate(
+        "window.OCB_DATA.reference.replicons[0].genes.map(g => g.id)"
+        ".find(id => !(id in window.OCB_DATA.regulators.tfs))"
+    )
+    pg.evaluate(f"location.hash = '#{plain}'")
+    pg.wait_for_timeout(300)
+    pg.locator(f'#main .gene[aria-label^="{plain}"]').first.click()
+    pg.wait_for_timeout(250)
+    assert pg.locator("dialog[open] .dlg-tabs").count() == 0
+    pg.keyboard.press("Escape")
+    assert not errors
+
+
+def test_viewer_predicted_binding_sites(page):
+    """Predicted sites are off by default; when on, only well-calibrated regulators are drawn
+    unless that filter is lifted, and a mark opens the regulator-to-target scatter plot."""
+    pg, errors = page
+    # Center on a gene that actually has a predicted site upstream of it.
+    centre = pg.evaluate("window.OCB_DATA.regulators.sites[0].g")
+    pg.evaluate(f"location.hash = '#{centre}'")
+    pg.wait_for_timeout(200)
+    assert pg.locator("#main .tfsite").count() == 0, "off by default"
+
+    pg.evaluate(f"location.hash = '#{centre}&tfs=1'")
+    pg.wait_for_timeout(250)
+    shown = pg.locator("#main .tfsite").count()
+    assert shown > 0
+    labels = pg.evaluate(
+        "Array.from(document.querySelectorAll('#main .tfsite')).map(n => n.getAttribute('aria-label'))"
+    )
+    good = pg.evaluate(
+        "Object.entries(window.OCB_DATA.regulators.tfs).find(e => e[1].motif.pwm)[0]"
+    )
+    assert all(x.startswith(good) for x in labels), "only the calibrated regulator is drawn"
+
+    pg.evaluate(f"location.hash = '#{centre}&tfs=1&tfsall=1'")
+    pg.wait_for_timeout(250)
+    assert pg.locator("#main .tfsite").count() > shown, "the filter lets the rest in"
+
+    pg.locator("#main .tfsite").first.hover(force=True)
+    pg.wait_for_timeout(250)
+    tip = pg.locator("#tip").inner_text()
+    assert "predicted site" in tip and "% of" in tip and "confirmed" in tip
+    assert "r = " in tip, "the tooltip carries the regulator-to-target correlation"
+    # The fixture ships no per-sample values, so a click opens nothing and must not throw.
+    pg.locator("#main .tfsite").first.click(force=True)
+    pg.wait_for_timeout(400)
+    pg.evaluate(f"location.hash = '#{centre}'")
+    pg.wait_for_timeout(150)
+    assert not errors

@@ -137,6 +137,15 @@
   const JX_FEATURES = ["start", "antisense", "terminator", "readthrough"];
   const jxFeatures = JX ? JX_FEATURES.filter(function (f) { return JX.features.indexOf(f) >= 0; }) : [];
   const geneTables = D.gene_tables || [];
+  const REG = D.regulators || null;   // TF binding, perturbation effect and TF-target correlation
+  /** Find a reference gene by id across replicons: {rep, idx, gene} or null. */
+  function findRefGene(id) {
+    for (let r = 0; r < ref.replicons.length; r++) {
+      const k = ref.replicons[r].index.get(id);
+      if (k !== undefined) return { rep: r, idx: k, gene: ref.replicons[r].genes[k] };
+    }
+    return null;
+  }
 
   // ---- State, kept in the URL hash -------------------------------------------
   function defaults() {
@@ -155,6 +164,8 @@
       simMark: false,      // hatch diamonds of gene pairs that share long stretches of sequence
       ctest: false,        // condition-class test in scatter plots (exploratory)
       jx: new Set(),       // junction features shown in the strip under the genes
+      tfsites: false,      // predicted regulator binding sites in promoters
+      tfsAll: false,       // include regulators whose predictions are rarely confirmed
     };
   }
   const state = defaults();
@@ -188,6 +199,8 @@
       else if (k === "sim") state.simMark = v === "1";
       else if (k === "ct") state.ctest = v === "1";
       else if (k === "jx") state.jx = new Set(list.filter(function (f) { return JX_FEATURES.indexOf(f) >= 0; }));
+      else if (k === "tfs") state.tfsites = v === "1";
+      else if (k === "tfsall") state.tfsAll = v === "1";
     });
   }
 
@@ -199,6 +212,8 @@
     if (!sameSet(state.conds, d.conds)) n++;
     ["starts", "ends", "antisense", "flip", "ramp", "tracks", "color", "simMark", "ctest"].forEach(function (k) { if (state[k] !== d[k]) n++; });
     if (state.jx.size) n++;
+    if (state.tfsites) n++;
+    if (state.tfsAll) n++;
     if (corrSet.key && corrSet.key !== D.correlations.default) n++;
     return n;
   }
@@ -217,6 +232,8 @@
     if (state.flip !== d.flip) parts.push("flip=" + (state.flip ? 1 : 0));
     if (state.ramp !== "original") parts.push("ramp=" + state.ramp);
     if (state.tracks !== "below") parts.push("tracks=" + state.tracks);
+    if (state.tfsites) parts.push("tfs=1");
+    if (state.tfsAll) parts.push("tfsall=1");
     if (corrSet.key && corrSet.key !== D.correlations.default) parts.push("ds=" + corrSet.key);
     if (state.color !== "r") parts.push("col=" + state.color);
     if (state.simMark) parts.push("sim=1");
@@ -638,6 +655,88 @@
       "% of the shorter gene's 25-mers), so part of this correlation may be technical: " + why + ".";
   }
 
+  // ---- Predicted regulator binding sites -----------------------------------------
+  // A motif match in a promoter. Drawn only where its regulator is also in view or searched;
+  // each mark carries how often that regulator's predictions were confirmed by the experiment.
+  const TFS_H = 13;
+  const TFS_MIN_PRECISION = 0.2;   // a fifth confirmed is still about 17x the chance rate
+  function predShown(st) { return state.tfsAll || (st.prec || 0) >= TFS_MIN_PRECISION; }
+  const predIndex = (function () {
+    const by = new Map();
+    if (REG && REG.sites) REG.sites.forEach(function (st) {
+      if (!by.has(st.g)) by.set(st.g, []);
+      by.get(st.g).push(st);
+    });
+    return by;
+  })();
+  function tfSitesOn() { return state.tfsites && REG && REG.sites && REG.sites.length > 0; }
+
+  /** Genome position of a predicted site: its offset is relative to the target's start codon. */
+  function predPos(st, gene) {
+    return gene.strand === "+" ? gene.start + st.o : gene.end - st.o;
+  }
+
+  function drawPredicted(svg, view, y) {
+    if (!tfSitesOn()) return;
+    el("rect", { x: X0, y: y, width: N * PITCH, height: TFS_H, fill: "#faf6ee" }, svg);
+    const mid = y + TFS_H / 2;
+    view.cols.forEach(function (i, c) {
+      if (i === null) return;
+      const gene = view.rep.genes[i];
+      const list = predIndex.get(gene.id);
+      if (!list) return;
+      list.forEach(function (st) {
+        if (!predShown(st)) return;
+        const m = siteX(view, predPos(st, gene), gene.strand);
+        if (!m) return;
+        const g = el("g", { class: "tfsite", role: "img", tabindex: "-1" }, svg);
+        const conf = st.chip;
+        // Confidence of this regulator's predictions sets the fill strength.
+        const op = 0.35 + 0.65 * Math.min(1, (st.prec || 0) / 0.5);
+        el("path", { d: "M" + m.x + "," + (mid - 4.5) + "L" + (m.x + 4) + "," + mid +
+                        "L" + m.x + "," + (mid + 4.5) + "L" + (m.x - 4) + "," + mid + "Z",
+                     fill: conf ? "#8a4b00" : "#c9a227", "fill-opacity": op,
+                     stroke: conf ? "#5e3300" : "#a8861a", "stroke-width": conf ? 1.1 : 0.8 }, g);  // fmt: skip
+        el("rect", { x: m.x - 6, y: y, width: 12, height: TFS_H, fill: "transparent" }, g);
+        const tfGene = findRefGene(st.tf);
+        const label = st.tf + (tfGene && tfGene.gene.name ? " " + tfGene.gene.name : "") +
+          " site upstream of " + gene.id;
+        g.setAttribute("aria-label", label);
+        hover(g, function () { return predHtml(st, gene, tfGene); });
+        g.addEventListener("click", function (e) {
+          e.stopPropagation();
+          if (tfGene) openScatter(tfGene.gene, gene, rOf(st), g);
+        });
+      });
+    });
+    const ky = el("text", { x: X0 - 6, y: mid + 3, "text-anchor": "end", class: "tracklabel" },
+                  svg.querySelector(":scope > g.pin") || svg);  // fmt: skip
+    ky.textContent = "predicted";
+  }
+
+  function rOf(st) {
+    const k = corrSet && corrSet.key;
+    return st.r && k && st.r[k] !== undefined ? st.r[k] : null;
+  }
+
+  function predHtml(st, gene, tfGene) {
+    const r = rOf(st);
+    const nm = tfGene && tfGene.gene.name ? " <i>" + esc(tfGene.gene.name) + "</i>" : "";
+    const pct = st.prec === null || st.prec === undefined ? null : Math.round(100 * st.prec);
+    return "<b>" + esc(st.tf) + nm + "</b> predicted site" +
+      "<br>upstream of <b>" + esc(gene.id) + "</b>" + (gene.name ? " <i>" + esc(gene.name) + "</i>" : "") +
+      "<ul class='tip-list'>" +
+      "<li>" + (st.o < 0 ? minus(st.o) + " nt before" : st.o + " nt into") + " the start codon, " +
+        (st.s === "+" ? "same" : "opposite") + " orientation</li>" +
+      "<li>match <code>" + esc(st.seq) + "</code>, p = " + (st.p === null ? "?" : st.p.toExponential(1).replace("-", "−")) + "</li>" +
+      "<li>" + (st.chip ? "<b>also seen in the binding experiment</b>" :
+                "not seen in the binding experiment") + "</li>" +
+      (pct === null ? "" : "<li>" + pct + "% of " + esc(st.tf) + "'s predicted sites were confirmed</li>") +
+      (r === null ? "" : "<li>r = <b>" + minus(r.toFixed(2)) + "</b> with " + esc(st.tf) +
+        " across " + esc(corrSet.name) + "; click for the scatter plot</li>") +
+      "</ul>";
+  }
+
   // ---- Junction strip: features of the junction between same-strand neighbors -----
   // Drawn in a light band of its own, with glyphs that differ from the mapped-site marks above:
   // a teal TSS arrow (solid head = leaderless, open head = leadered), a purple antisense TSS arrow,
@@ -916,7 +1015,9 @@
     const aboveH = above.reduce(function (h, t) { return h + t.height + TRACK_GAP; }, 0);
     const geneY = selfY + 8 + (aboveH ? aboveH + 8 : 0) + LANE_H;
     const jxOn = jxFeatures.some(function (f) { return state.jx.has(f); });
-    const jxY = geneY + GENE_H + NAME_H + LANE_H + 6;
+    const tfsY = geneY + GENE_H + NAME_H + LANE_H + 6;
+    const tfsOn = tfSitesOn();
+    const jxY = tfsY + (tfsOn ? TFS_H + 4 : 0);
     const belowStart = jxY + (jxOn ? 6 + jxHeight() + JX_KEY_H + 4 : 0);
     const belowH = below.reduce(function (h, t) { return h + t.height + TRACK_GAP; }, 0);
     const totalH = belowStart + belowH + 8;
@@ -1042,6 +1143,7 @@
     y = belowStart;
     below.forEach(function (t) { drawTrack(svg, t, y + TRACK_GAP, false, view); y += t.height + TRACK_GAP; });
     drawSites(svg, visibleSites(view), geneY, geneY + GENE_H + NAME_H);
+    if (tfsOn) drawPredicted(svg, view, tfsY);
     if (jxOn) {
       drawJunctions(svg, view, jxY);
       const jl = el("text", { x: X0 - 6, y: jxY + jxHeight() / 2 + 3, "text-anchor": "end", class: "tracklabel" }, pin);
@@ -1280,6 +1382,7 @@
     diamond: '<path d="M12 3l8 9-8 9-8-9z" fill="#ff8000" stroke="#555" stroke-width="0.8"/>',
     resid: '<path d="M7 4l6 7-6 7-6-7z" fill="#762a83"/><path d="M17 6l6 7-6 7-6-7z" fill="#1b7837"/><path d="M12 9l4 4-4 4-4-4z" fill="#f7f7f7" stroke="#999" stroke-width="0.6"/>',
     junction: '<path d="M1 9h8l2 3-2 3H1zM13 9h8l2 3-2 3h-8z" fill="#9ecae1" stroke="#666" stroke-width="0.6"/><path d="M12 22v-4" stroke="#555" stroke-width="1.5"/><circle cx="12" cy="4" r="2.4" fill="#1a7a34"/>',
+    tfsite: '<path d="M12 3l6 9-6 9-6-9z" fill="#c9a227" stroke="#8a4b00" stroke-width="1.5"/>',
     jstart: '<path d="M2 20V11h5" fill="none" stroke="#0f766e" stroke-width="2"/><path d="M7 7l4 4-4 4z" fill="#0f766e"/><path d="M13 20V11h5" fill="none" stroke="#0f766e" stroke-width="2"/><path d="M18 7l4 4-4 4" fill="none" stroke="#0f766e" stroke-width="1.6"/>',
     jantisense: '<path d="M19 5v9H9" fill="none" stroke="#7b3294" stroke-width="2"/><path d="M9 10l-5 4 5 4z" fill="#7b3294"/>',
     jterm: '<path d="M12 21v-9" stroke="#374151" stroke-width="2"/><circle cx="12" cy="7.5" r="4.5" fill="none" stroke="#374151" stroke-width="2"/>',
@@ -1416,6 +1519,24 @@
       }
     }
     if (jxFeatures.length) {
+      if (REG && REG.sites && REG.sites.length) {
+        const tf = section(body, "Predicted binding sites", "tfsite", true);
+        const n = document.createElement("p"); n.className = "sub-note";
+        n.textContent = REG.sites_note || "";
+        tf.appendChild(n);
+        toggle(tf, "Regulator binding sites predicted from the motif", state.tfsites,
+               function (v) { state.tfsites = v; }, "tfsite", null,
+               "A diamond in each promoter where a regulator's motif matches. Darker marks are "
+               + "regulators whose predictions the binding experiment confirmed more often; a "
+               + "filled brown mark was itself confirmed. Hover for the match and the "
+               + "regulator-to-target correlation, click for its scatter plot.");  // fmt: skip
+        toggle(tf, "Include regulators whose predictions are rarely confirmed", state.tfsAll,
+               function (v) { state.tfsAll = v; }, "check", null,
+               "Off, only regulators with at least a fifth of their predicted sites confirmed "
+               + "by the binding experiment are drawn, which is still about 17 times the rate "
+               + "for a random promoter. On, every regulator with a matrix is drawn, which is "
+               + "mostly noise.");  // fmt: skip
+      }
       const jx = section(body, "Junction features (strip between genes)", "junction", true);
       const note = document.createElement("p"); note.className = "sub-note";
       note.textContent = "A summary of each junction between neighbors on the same strand, drawn in a band under the genes. Hover a checkbox for its definition and source.";
@@ -1924,18 +2045,169 @@
       body.appendChild(cluesBox(rows));
       geneTables.forEach(function (t) { const box = geneTableBox(t, refGene); if (box) body.appendChild(box); });
     }
-    body.appendChild(architectures(rows));
+    // A regulator gets a second tab; every other gene keeps the single-panel dialog.
+    const regPanel = refGene ? regulationPanel(refGene) : null;
+    const main = document.createElement("div");
+    main.appendChild(architectures(rows));
     const note = document.createElement("p"); note.className = "gene-note";
     note.textContent = ANN
       ? "Proteins drawn to scale and shifted so the domain shared by most of them lines up. Domains: Pfam families above the gathering threshold; COG: best-matching cluster of orthologous groups. Orthologs as used for the rows below the picture." +
         (ANN.alphafold ? " 3D: AlphaFold DB predicted structure, matched through UniProt (absent when UniProt lists no prediction for that strain's protein)." : "")
       : "No protein-domain annotation in this build; products are as annotated in each genome.";
-    body.appendChild(note);
+    main.appendChild(note);
+    if (regPanel) {
+      const tabs = document.createElement("div"); tabs.className = "dlg-tabs"; tabs.setAttribute("role", "tablist");
+      const panes = [{ label: "Protein and orthologs", node: main },
+                     { label: "Regulation (" + (regulatorOf(refGene).targets || []).length + " targets)", node: regPanel }];  // fmt: skip
+      const btns = panes.map(function (pane, i) {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "dlg-tab" + (i === 0 ? " on" : "");
+        b.textContent = pane.label; b.setAttribute("role", "tab");
+        b.setAttribute("aria-selected", i === 0 ? "true" : "false");
+        pane.node.hidden = i !== 0;
+        b.addEventListener("click", function () {
+          panes.forEach(function (q, k) {
+            q.node.hidden = k !== i;
+            btns[k].classList.toggle("on", k === i);
+            btns[k].setAttribute("aria-selected", k === i ? "true" : "false");
+          });
+        });
+        tabs.appendChild(b);
+        return b;
+      });
+      body.appendChild(tabs);
+      panes.forEach(function (q) { body.appendChild(q.node); });
+    } else {
+      body.appendChild(main);
+    }
     hideTip();
     geneDlg.appendChild(tip);
     if (!geneDlg.open) geneDlg.showModal();
     const first = body.querySelector("button:not([disabled])") || geneDlg.querySelector(".dlg-close");
     first.focus();
+  }
+
+  // ---- Regulation panel (only for genes that are regulators) --------------------
+  const EFFECT = { IND: ["induced", "up"], REP: ["repressed", "down"], no: ["no change", "flat"],
+                   NA: ["not measured", "flat"] };  // fmt: skip
+  function regulatorOf(g) { return REG && REG.tfs ? REG.tfs[g.id] || null : null; }
+
+  /** Sequence logo: each position's letters stacked, height = information content in bits. */
+  function logoSvg(pwm) {
+    const W = 19, H = 58, pad = 14, bits = 2;
+    const svg = el("svg", { width: pad + pwm.length * W + 6, height: H + 18, class: "logo",
+                            role: "img" }, null, "http://www.w3.org/2000/svg");  // fmt: skip
+    svg.setAttribute("aria-label", "Sequence logo, " + pwm.length + " positions");
+    const COL = { A: "#2e7d32", C: "#1565c0", G: "#ef6c00", T: "#c62828" };
+    el("line", { x1: pad - 3, y1: 0, x2: pad - 3, y2: H, stroke: "#999" }, svg);
+    const t2 = el("text", { x: pad - 6, y: 9, "text-anchor": "end", "font-size": 8, fill: "#666" }, svg);
+    t2.textContent = "2";
+    const t0 = el("text", { x: pad - 6, y: H, "text-anchor": "end", "font-size": 8, fill: "#666" }, svg);
+    t0.textContent = "0";
+    pwm.forEach(function (col, i) {
+      let ic = 2;
+      col.forEach(function (v) { if (v > 0) ic += v * Math.log2(v); });
+      ic = Math.max(0, Math.min(bits, ic));
+      const letters = ["A", "C", "G", "T"].map(function (b, k) { return { b: b, p: col[k] }; })
+        .filter(function (x) { return x.p > 0.001; }).sort(function (a, b) { return a.p - b.p; });
+      let y = H;
+      letters.forEach(function (x) {
+        const h = (x.p * ic / bits) * H;
+        if (h < 0.4) return;
+        y -= h;
+        const g = el("g", { transform: "translate(" + (pad + i * W) + "," + y + ") scale(" + (W / 13.5) + "," + (h / 10.5) + ")" }, svg);
+        const tx = el("text", { x: 0, y: 10, "font-size": 14, "font-family": "monospace",
+                                "font-weight": "700", fill: COL[x.b] }, g);  // fmt: skip
+        tx.textContent = x.b;
+      });
+      const lab = el("text", { x: pad + i * W + W / 2, y: H + 12, "text-anchor": "middle",
+                               "font-size": 8, fill: "#888" }, svg);  // fmt: skip
+      lab.textContent = String(i + 1);
+    });
+    return svg;
+  }
+
+  function regulationPanel(g) {
+    const rec = regulatorOf(g);
+    if (!rec) return null;
+    const box = document.createElement("div"); box.className = "regpanel";
+    const dsKey = corrSet && corrSet.key ? corrSet.key : null;
+    const m = rec.motif;
+    let html = "";
+    if (m) {
+      html += "<div class='reg-h'>Binding motif</div>";
+      if (!m.pwm && m.consensus) {
+        html += "<p class='reg-cons'><code>" + esc(m.consensus) + "</code>" +
+          "<span class='dim'> consensus only; capitals are the better-conserved positions</span></p>";
+      }
+      if (m.e_value !== undefined || m.n_sites !== undefined) {
+        const bits = [];
+        if (m.n_sites !== undefined) bits.push(m.n_sites.toLocaleString() + " sites");
+        if (m.e_value !== undefined) bits.push("E = " + m.e_value.toExponential(1).replace("-", "−"));
+        html += "<p class='dim reg-meta'>" + bits.join(" · ") + "</p>";
+      }
+    }
+    box.innerHTML = html;
+    if (m && m.pwm) box.insertBefore(logoSvg(m.pwm), box.querySelector(".reg-meta") || null);
+
+    const ts = rec.targets || [];
+    const counts = { IND: 0, REP: 0, no: 0, NA: 0 };
+    ts.forEach(function (t) { counts[t.e] = (counts[t.e] || 0) + 1; });
+    const head = document.createElement("div"); head.className = "reg-h";
+    head.textContent = "Genes bound near their start: " + ts.length;
+    box.appendChild(head);
+    const sum = document.createElement("p"); sum.className = "reg-sum";
+    sum.innerHTML = "<span class='eff up'>▲ " + counts.IND + " induced</span>" +
+      "<span class='eff down'>▼ " + counts.REP + " repressed</span>" +
+      "<span class='eff flat'>" + (counts.no + counts.NA) + " no change</span>" +
+      " <span class='dim'>" + esc(REG.effect_label) + "</span>";
+    box.appendChild(sum);
+
+    const tbl = document.createElement("table"); tbl.className = "reg-table";
+    const rLab = dsKey ? "r (" + esc(corrSet.name) + ")" : "r";
+    tbl.innerHTML = "<thead><tr><th>Target</th><th>Distance</th><th>Effect</th>" +
+      "<th class='num'>log2 FC</th><th class='num'>" + rLab + "</th></tr></thead>";
+    const tb = document.createElement("tbody");
+    const withR = ts.filter(function (t) { return t.r && dsKey && t.r[dsKey] !== undefined; });
+    withR.sort(function (a, b) { return Math.abs(b.r[dsKey]) - Math.abs(a.r[dsKey]); });
+    const order = withR.concat(ts.filter(function (t) { return withR.indexOf(t) < 0; }));
+    order.slice(0, 200).forEach(function (t) {
+      const hit = findRefGene(t.g);
+      const gene = hit ? hit.gene : null;
+      const eff = EFFECT[t.e] || EFFECT.NA;
+      const r = t.r && dsKey ? t.r[dsKey] : undefined;
+      const tr = document.createElement("tr");
+      tr.innerHTML = "<td><button type='button' class='linkbtn' data-g='" + esc(t.g) + "'>" + esc(t.g) +
+          "</button>" + (gene && gene.name ? " <i>" + esc(gene.name) + "</i>" : "") + "</td>" +
+        "<td class='num dim'>" + (t.d === null || t.d === undefined ? "" : minus(t.d) + " nt") + "</td>" +
+        "<td><span class='eff " + eff[1] + "'>" + esc(eff[0]) + "</span></td>" +
+        "<td class='num'>" + (t.lfc === null || t.lfc === undefined ? "" : minus(t.lfc.toFixed(2))) + "</td>" +
+        "<td class='num'>" + (r === undefined ? "<span class='dim'>–</span>" : minus(r.toFixed(2))) + "</td>";
+      tb.appendChild(tr);
+    });
+    tbl.appendChild(tb);
+    const wrap = document.createElement("div"); wrap.className = "reg-scroll"; wrap.appendChild(tbl);
+    box.appendChild(wrap);
+    if (ts.length > 200) {
+      const more = document.createElement("p"); more.className = "dim";
+      more.textContent = "Showing the 200 targets with the strongest correlation.";
+      box.appendChild(more);
+    }
+    wrap.addEventListener("click", function (e) {
+      const b = e.target.closest ? e.target.closest(".linkbtn") : null;
+      if (!b) return;
+      const hit = findRefGene(b.getAttribute("data-g"));
+      if (hit) { geneDlg.close(); state.rep = hit.rep; state.center = hit.idx; render(true); }
+    });
+    const cav = document.createElement("p"); cav.className = "reg-caveat";
+    cav.textContent = REG.caveat || "";
+    if (REG.caveat) box.appendChild(cav);
+    if (REG.source) {
+      const src = document.createElement("p"); src.className = "gt-src dim";
+      src.innerHTML = esc(REG.source) + (REG.url ? " <a href='" + esc(REG.url) + "' target='_blank' rel='noopener'>source</a>" : "");
+      box.appendChild(src);
+    }
+    return box;
   }
 
   function cluesBox(rows) {

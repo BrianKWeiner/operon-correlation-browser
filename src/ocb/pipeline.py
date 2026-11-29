@@ -677,6 +677,175 @@ def stage_operons(cfg: Config, log=print) -> None:
     (cfg.work_dir / "operons.json").write_text(json.dumps(out))
 
 
+EFFECT_ORDER = {"IND": 0, "REP": 1, "no": 2, "NA": 3}
+
+
+def _read_regulators(
+    cfg: Config, ref: list[Replicon], datasets: list[dict], log=print, public: bool = False
+) -> dict | None:
+    """Transcription-factor binding: which genes each regulator binds, what happened to those
+    genes when the regulator was perturbed, and the correlation of each regulator with each of
+    its targets across every expression data set.
+
+    Correlations are computed here, for these pairs only: the band stored for the triangle holds
+    just nearby pairs, and a regulator's targets are scattered over the genome.
+    """
+    import csv
+
+    r = cfg.raw.get("regulators")
+    if not r:
+        return None
+    if public and r.get("redistribute") is False:
+        log("[bundle] public build: leaving out regulators (redistribute: false)")
+        return None
+    base = cfg.path.parent
+    path = base / str(r["file"])
+    if not path.exists():
+        raise ConfigError(f"{cfg.path}: regulators.file not found: {path}")
+    ids = {g.id for rep in ref for g in rep.genes}
+    tfs: dict[str, dict] = {}
+    skipped = 0
+    with open(path, newline="") as fh:
+        for row in csv.DictReader((ln for ln in fh if not ln.startswith("#")), delimiter="\t"):
+            tf, target = (row.get("regulator") or "").strip(), (row.get("target") or "").strip()
+            if tf not in ids or target not in ids:
+                skipped += 1
+                continue
+            rec = tfs.setdefault(tf, {"targets": []})
+            rec["targets"].append({
+                "g": target,
+                "d": _as_int(row.get("distance")),
+                "e": (row.get("effect") or "").strip() or "NA",
+                "lfc": _as_float(row.get("effect_size")),
+                "p": _as_float(row.get("effect_p")),
+            })  # fmt: skip
+
+    motifs = r.get("motifs")
+    if motifs:
+        mpath = base / str(motifs)
+        if not mpath.exists():
+            raise ConfigError(f"{cfg.path}: regulators.motifs not found: {mpath}")
+        with open(mpath, newline="") as fh:
+            for row in csv.DictReader((ln for ln in fh if not ln.startswith("#")), delimiter="\t"):
+                tf = (row.get("regulator") or "").strip()
+                if tf not in ids:
+                    continue
+                pwm = []
+                for col in str(row.get("pwm") or "").split(";"):
+                    vals = [v for v in col.split(",") if v != ""]
+                    if len(vals) == 4:
+                        pwm.append([round(float(v), 4) for v in vals])
+                m = {"consensus": (row.get("consensus") or "").strip()}
+                if pwm:
+                    m["pwm"] = pwm
+                for k, conv in (("e_value", _as_float), ("n_sites", _as_int)):
+                    v = conv(row.get(k))
+                    if v is not None:
+                        m[k] = v
+                tfs.setdefault(tf, {"targets": []})["motif"] = m
+
+    # Predicted sites: a motif match in a promoter, with how often that regulator's
+    # predictions were confirmed by the binding experiment.
+    pred = r.get("predicted_sites")
+    sites: list[dict] = []
+    if pred:
+        ppath = base / str(pred)
+        if not ppath.exists():
+            raise ConfigError(f"{cfg.path}: regulators.predicted_sites not found: {ppath}")
+        with open(ppath, newline="") as fh:
+            for row in csv.DictReader(
+                (ln for ln in fh if not ln.startswith("#")), delimiter="\t"
+            ):
+                tf = (row.get("regulator") or "").strip()
+                target = (row.get("target") or "").strip()
+                if tf not in ids or target not in ids:
+                    continue
+                sites.append({
+                    "tf": tf,
+                    "g": target,
+                    "o": _as_int(row.get("offset")),
+                    "s": (row.get("strand") or "+").strip(),
+                    "sc": _as_float(row.get("score")),
+                    "p": _as_float(row.get("p")),
+                    "seq": (row.get("matched_sequence") or "").strip().upper(),
+                    "chip": str(row.get("chip", "")).strip().lower() in ("true", "1", "yes"),
+                    "prec": _as_float(row.get("precision")),
+                })  # fmt: skip
+        for st in sites:
+            tfs.setdefault(st["tf"], {"targets": []})
+        n_conf = sum(1 for st in sites if st["chip"])
+        log(f"[bundle] predicted binding sites: {len(sites)} "
+            f"({n_conf} also seen in the binding experiment)")  # fmt: skip
+
+    # Correlation of each regulator with each of its targets, per expression data set.
+    import numpy as np
+
+    from ocb import correlation
+
+    keys = []
+    for d in datasets:
+        vp = cfg.work_dir / f"{d['key']}.values.npz"
+        if not vp.exists():
+            continue
+        z = np.load(vp)
+        vals, genes = z["values"], [str(g) for g in z["genes"]]
+        row_of = {g: i for i, g in enumerate(genes)}
+        keys.append(d["key"])
+        n_done = 0
+        for st in sites:
+            i, j = row_of.get(st["tf"]), row_of.get(st["g"])
+            st.setdefault("r", {})
+            if i is not None and j is not None and st["g"] != st["tf"]:
+                v = correlation.pearson_pair(vals[i], vals[j])
+                if v is not None:
+                    st["r"][d["key"]] = v
+        for tf, rec in tfs.items():
+            i = row_of.get(tf)
+            for t in rec["targets"]:
+                j = row_of.get(t["g"])
+                v = None
+                # A regulator that binds its own promoter would otherwise score r = 1 with itself.
+                if i is not None and j is not None and t["g"] != tf:
+                    v = correlation.pearson_pair(vals[i], vals[j])
+                t.setdefault("r", {})
+                if v is not None:
+                    t["r"][d["key"]] = v
+                    n_done += 1
+        log(f"[bundle] regulator-target correlations in {d['name']}: {n_done}")
+
+    for rec in tfs.values():
+        rec["targets"].sort(key=lambda t: (EFFECT_ORDER.get(t["e"], 9), abs(t["d"] or 0)))
+    n_t = sum(len(v["targets"]) for v in tfs.values())
+    extra = f" ({skipped} rows skipped: identifiers not in the reference)" if skipped else ""
+    log(f"[bundle] regulators: {len(tfs)} with {n_t} target genes{extra}")
+    return {
+        "name": str(r.get("name", "DNA binding")),
+        "source": str(r.get("source", "")),
+        "url": str(r.get("url", "")),
+        "effect_label": str(r.get("effect_label", "on perturbation of the regulator")),
+        "caveat": str(r.get("caveat", "")),
+        "datasets": keys,
+        "tfs": tfs,
+        "sites": sites,
+        "sites_note": str(r.get("sites_note", "")),
+    }
+
+
+def _as_int(v) -> int | None:
+    try:
+        return int(float(str(v).strip()))
+    except (TypeError, ValueError):
+        return None
+
+
+def _as_float(v) -> float | None:
+    try:
+        f = float(str(v).strip())
+    except (TypeError, ValueError):
+        return None
+    return None if f != f else round(f, 4)
+
+
 def stage_bundle(cfg: Config, log=print, public: bool = False) -> Path:
     ref = read_tables(cfg.work_dir, cfg.reference.key)
     comps = [(c, read_tables(cfg.work_dir, c.key)) for c in cfg.comparisons]
@@ -762,6 +931,7 @@ def stage_bundle(cfg: Config, log=print, public: bool = False) -> Path:
         "similar_pairs": _similar_pairs(cfg, ref, log),
         "junctions": _read_junctions(cfg, ref, log, public),
         "gene_tables": _read_gene_tables(cfg, ref, log, public),
+        "regulators": _read_regulators(cfg, ref, corr, log, public),
     }
     if cfg.gene_pages:
         summary.append("Per-gene pages: one redirect page per reference gene, GENE.html")

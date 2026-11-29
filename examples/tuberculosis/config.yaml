@@ -66,17 +66,6 @@ orthology:
 # raw pooled values gave random gene pairs a median r of 0.98 from series baselines alone,
 # and z-scoring separated operon-like from opposite-strand neighbors best (AUC 0.91).
 expression:
-  - key: microarray
-    name: GEO microarray compendium
-    short_name: Microarray
-    matrix: data/expression_microarray.tsv.gz
-    samples: data/expression_microarray_samples.tsv
-    center_by: gse
-    scale: zscore
-    min_group_size: 3
-    min_shared_samples: 10
-    categories: data/expression_microarray_categories.tsv   # from categorize_samples.py
-    source: "Public M. tuberculosis H37Rv microarray series from NCBI GEO, values as deposited, z-scored per gene within each series"
   - key: rnaseq
     name: GEO RNA-seq compendium
     short_name: RNA-seq
@@ -89,6 +78,17 @@ expression:
     categories: data/expression_rnaseq_categories.tsv
     flagged_series: data/expression_rnaseq_flags.tsv   # from build_extras.py --analysis
     source: "Public M. tuberculosis H37Rv RNA-seq series from NCBI GEO: counts as log2(CPM+1), TPM/FPKM as log2(x+1), z-scored per gene within each series (operon-pair AUC 0.92)"
+  - key: microarray
+    name: GEO microarray compendium
+    short_name: Microarray
+    matrix: data/expression_microarray.tsv.gz
+    samples: data/expression_microarray_samples.tsv
+    center_by: gse
+    scale: zscore
+    min_group_size: 3
+    min_shared_samples: 10
+    categories: data/expression_microarray_categories.tsv   # from categorize_samples.py
+    source: "Public M. tuberculosis H37Rv microarray series from NCBI GEO, values as deposited, z-scored per gene within each series"
   - key: combined
     name: GEO microarray + RNA-seq
     short_name: Combined
@@ -176,6 +176,19 @@ junctions:
     readthrough: "Share of SEnd-seq molecules from the upstream gene that continue past the downstream gene's start (Ju et al. 2024, GEO GSE211992, log phase)"
 
 # Per-gene tables shown in the gene dialog (built by build_extras.py --analysis).
+# Transcription-factor binding from ChIP-seq, with what happened to each bound gene when the
+# regulator was overexpressed. Built by build_regulators.py from the Minch 2015 supplement.
+regulators:
+  name: DNA binding (ChIP-seq)
+  file: data/regulators/targets.tsv
+  motifs: data/regulators/motifs.tsv
+  predicted_sites: data/regulators/predicted_sites.tsv
+  sites_note: "Predicted sites are motif matches in promoters (300 bp upstream or to the previous gene, whichever reaches further, plus 50 bp into the gene), found with FIMO at p <= 1e-5. Each carries the share of that regulator's predictions the ChIP experiment confirmed, so a prediction from a regulator with a sharp motif counts for more than one from a regulator with a vague motif. A site the experiment did not see is not necessarily wrong: the same sequence is bound in one part of the genome and not another."
+  url: https://pubmed.ncbi.nlm.nih.gov/25581030/
+  source: "Minch et al. 2015, Nat Commun 6:5829 (CC BY 4.0). Binding from ChIP-seq of FLAG-tagged regulators; effect from the matched transcription-factor overexpression (TFOE) experiments."
+  effect_label: "when the regulator is overexpressed"
+  caveat: "The regulator was overexpressed from an induced promoter, far above its natural level, so binding here need not occur at native concentrations and need not change transcription: about 16% of these bound genes change expression at all. Two-thirds of all binding sites in this study lie away from gene starts and are not listed. The correlation column is measured across the expression compendium and is independent of the binding experiment; agreement between the two is corroboration, disagreement is worth a look."
+
 gene_tables:
   - key: essentiality
     name: "Essentiality in vitro (H37Rv, standard 7H9/7H10 media)"
