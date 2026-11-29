@@ -550,3 +550,19 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
 #quick.stacked { position: static; margin: 4px 0 6px; padding: 0 var(--x0);
   justify-content: flex-start; flex-wrap: wrap; }
 #quick.stacked .quick-col { flex-direction: row; flex-wrap: wrap; align-items: center; }
+
+/* The tour button asks for attention on first load, then stops */
+.btn.calling { border-color: var(--accent); color: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .btn.calling { animation: tour-call .65s ease-in-out 4; }
+}
+@keyframes tour-call {
+  0%, 100% { background: var(--panel); color: var(--accent); }
+  50% { background: var(--accent); color: #fff; border-color: var(--accent); }
+}
+
+/* The gene-class key is a lot to carry all the time: it fades in over the genome bar */
+#dial-key { opacity: 0; transition: opacity .18s; }
+#genome-bar-wrap:hover #dial-key,
+#genome-bar-wrap:focus-within #dial-key { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { #dial-key { transition: none; } }

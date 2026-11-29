@@ -362,8 +362,18 @@
     const btn = document.getElementById("tour-btn");
     if (!btn) return;
     btn.addEventListener("click", function () { tourShow(0); });
-    const inline = document.getElementById("explain-tour");
-    if (inline) inline.addEventListener("click", function () { tourShow(0); });
+    // With the explanatory paragraph gone, the tour button is the only pointer to the tour, so
+    // it asks for attention briefly on load. Once someone has opened the tour it stays quiet.
+    let taken = false;
+    try { taken = localStorage.getItem("ocb-tour-seen") === "1"; } catch (e) { taken = false; }
+    if (!taken) {
+      btn.classList.add("calling");
+      setTimeout(function () { btn.classList.remove("calling"); }, 2600);
+    }
+    btn.addEventListener("click", function () {
+      btn.classList.remove("calling");
+      try { localStorage.setItem("ocb-tour-seen", "1"); } catch (e) { /* private window */ }
+    });
     document.getElementById("tour-next").addEventListener("click", function () { tourShow(tourAt + 1); });
     document.getElementById("tour-back").addEventListener("click", function () { tourShow(tourAt - 1); });
     document.getElementById("tour-end").addEventListener("click", tourEnd);

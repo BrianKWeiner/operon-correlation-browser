@@ -727,3 +727,23 @@ def test_viewer_quick_chips_hold_still_during_a_slide(page):
         seen.add(pg.evaluate(top))
     assert seen == {before}, f"chips moved during the slide: {sorted(seen)} (started {before})"
     assert not errors
+
+
+def test_viewer_class_key_appears_on_hover(page):
+    """The gene-class key is a lot to carry all the time, so it waits until the pointer is over
+    the genome bar."""
+    pg, errors = page
+    if pg.locator("#dial-key .dk-row").count() == 0:
+        pytest.skip("this fixture has no gene classes")
+    opacity = "() => getComputedStyle(document.getElementById('dial-key')).opacity"
+    pg.mouse.move(5, 5)
+    pg.wait_for_timeout(300)
+    assert pg.evaluate(opacity) == "0", "the key is out of the way until asked for"
+    bar = pg.locator("#genome-bar-wrap").bounding_box()
+    pg.mouse.move(bar["x"] + bar["width"] / 2, bar["y"] + bar["height"] / 2)
+    pg.wait_for_timeout(300)
+    assert pg.evaluate(opacity) == "1", "hovering the genome bar brings it back"
+    pg.mouse.move(5, 5)
+    pg.wait_for_timeout(300)
+    assert pg.evaluate(opacity) == "0"
+    assert not errors
