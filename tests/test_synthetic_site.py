@@ -190,7 +190,9 @@ def test_viewer_click_operon_bar_centers_it(page):
     pg, errors = page
     pg.evaluate("location.hash = '#SYN0068'")
     pg.wait_for_timeout(100)
-    bar = pg.locator("#main .opbar").first
+    bars = pg.locator("#main .opbar")
+    widths = [float(bars.nth(i).get_attribute("width")) for i in range(bars.count())]
+    bar = bars.nth(widths.index(max(widths)))  # a unit with several genes in view
     bar.hover()
     assert pg.locator(".unit-outline").count() == 2  # red triangle over the unit's diamonds
     assert pg.locator(".genename.hl, #main .gene.hl").count() >= 2
