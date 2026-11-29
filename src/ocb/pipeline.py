@@ -763,7 +763,9 @@ def stage_bundle(cfg: Config, log=print, public: bool = False) -> Path:
         "junctions": _read_junctions(cfg, ref, log, public),
         "gene_tables": _read_gene_tables(cfg, ref, log, public),
     }
-    index = write_site(data, cfg.output)
+    if cfg.gene_pages:
+        summary.append("Per-gene pages: one redirect page per reference gene, GENE.html")
+    index = write_site(data, cfg.output, gene_pages=cfg.gene_pages)
     for line in summary:
         log(f"[bundle] {line}")
     return index

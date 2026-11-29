@@ -315,3 +315,31 @@ def test_build_with_junctions_gene_tables_and_flags(tmp_path, gbk):
     assert main(["build", str(cfg), "--stage", "bundle", "--public"]) == 0
     js = (tmp_path / "site" / "data.js").read_text()
     assert json.loads(js[js.index("{") : js.rindex("}") + 1])["junctions"] is None
+
+
+def test_gene_pages_redirect_and_cleanup(tmp_path):
+    """gene_pages writes one redirect page per reference gene, skips unsafe or reserved IDs,
+    and removes its pages again when turned off."""
+    from ocb.bundle import write_site
+
+    genes = [{"id": x, "name": n} for x, n in
+             [("Rv0001", "dnaA"), ("Rv3504", ""), ("index", ""), ("bad/id", ""), ("Rv0002", "Rv0002")]]  # fmt: skip
+    data = {"meta": {"title": "Test <Browser>"}, "reference": {"replicons": [{"genes": genes}]}}
+    write_site(data, tmp_path, gene_pages=True)
+    page = (tmp_path / "Rv0001.html").read_text()
+    assert 'url=index.html#Rv0001"' in page and 'location.replace("index.html#Rv0001")' in page
+    assert "Rv0001 dnaA: Test &lt;Browser&gt;" in page
+    assert (tmp_path / "Rv3504.html").exists() and (tmp_path / "Rv0002.html").exists()
+    assert "index.html#index" not in (tmp_path / "index.html").read_text()
+    assert not list(tmp_path.glob("bad*"))
+    assert (tmp_path / "gene_pages.txt").read_text().split() == [
+        "Rv0001.html",
+        "Rv3504.html",
+        "Rv0002.html",
+    ]
+    data["reference"]["replicons"][0]["genes"] = genes[:1]
+    write_site(data, tmp_path, gene_pages=True)
+    assert not (tmp_path / "Rv3504.html").exists() and (tmp_path / "Rv0001.html").exists()
+    write_site(data, tmp_path, gene_pages=False)
+    assert not (tmp_path / "Rv0001.html").exists() and not (tmp_path / "gene_pages.txt").exists()
+    assert (tmp_path / "index.html").exists()

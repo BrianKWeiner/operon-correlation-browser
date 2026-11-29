@@ -186,6 +186,8 @@ The site is plain HTML, JavaScript and data files, so any static host works, inc
 ocb build config.yaml --public --output site_public
 ```
 
+If the new browser replaces an older site that had one page per gene, `gene_pages: true` in the config also writes one small redirect page per gene, so an old link such as `Rv3504.html` opens `index.html#Rv3504`. The tuberculosis example turns this on, matching the 2007 site's addresses; the pages add about 1.5 MB.
+
 ## The *M. tuberculosis* H37Rv example
 
 `examples/tuberculosis/` rebuilds the original browser with current public data. Each script downloads into `data/` (git-ignored, never committed), skips files it already has, and can be rerun after an interruption. Downloaded files are treated as data only, hence `python -I`. NCBI is queried at most three times per second.

@@ -45,6 +45,7 @@ class Config:
     color_min: float = -0.6
     color_max: float = 1.0
     auto_flip: bool = True
+    gene_pages: bool = False
     citations: list[str] = field(default_factory=list)
     raw: dict = field(default_factory=dict)
 
@@ -161,6 +162,7 @@ def load_config(path: str | Path, max_comparisons: int = 10, max_operon_sets: in
         color_min=cmin,
         color_max=cmax,
         auto_flip=bool(display.get("auto_flip", True)),
+        gene_pages=bool(raw.get("gene_pages", False)),
         citations=list(raw.get("citations") or []),
         raw=raw,
     )

@@ -9,6 +9,8 @@ title: Operon Correlation Browser
 gene_row: protein_coding
 output: site
 work_dir: work
+# Rv3504.html and so on, as in the 2007 site, redirect to the gene's view.
+gene_pages: true
 
 reference:
   key: mtb

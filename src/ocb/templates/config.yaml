@@ -11,6 +11,9 @@
 title: Operon Correlation Browser
 output: site          # the static web site (open index.html; works offline)
 work_dir: work        # intermediate files (gene tables, orthologs, correlations)
+# One small redirect page per gene (GENE.html opens index.html#GENE), so links to an older
+# per-gene site keep working when this one replaces it. Off by default.
+# gene_pages: true
 
 # Which genes form the gene row: "all" (default) or "protein_coding".
 gene_row: all
