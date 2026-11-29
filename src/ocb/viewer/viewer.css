@@ -21,6 +21,7 @@
   --band: #e3ebf7;
   --band-soft: #eef3fa;
   --unit-fill: #15151a;
+  --bar-edge: rgba(0,0,0,.62);
   --tip-bg: rgba(255,255,255,.80);
   --page-bg: #f6f6f8;
   --glass: rgba(255, 255, 255, 0.66);
@@ -43,6 +44,7 @@
   --band: #46506a;
   --band-soft: #2b3040;
   --unit-fill: #5c6378;
+  --bar-edge: rgba(255,255,255,.62);
   --tip-bg: rgba(24,24,29,.82);
   --page-bg: #121216;
   --glass: rgba(32, 32, 38, 0.62);
@@ -132,7 +134,7 @@ body {
 #about-body kbd { border: 1px solid var(--line); border-radius: 2px; padding: 0 4px; font-size: 11px; background: #fafafa; }
 
 /* Navigation row: aligned with the picture's edges */
-.navgroup { white-space: nowrap; }
+.navgroup { white-space: nowrap; display: inline-flex; align-items: center; }
 .navgroup.right { text-align: right; }
 .navgroup .btn { margin-right: 3px; min-width: 40px; }
 .navgroup.right .btn { margin: 0 0 0 3px; }
@@ -471,7 +473,7 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
 :root[data-theme="dark"] .pseudo-badge { background: #e05c6e; color: #1c1c21; }
 
 /* A mouse beside each pair of arrows, its wheel turning the way scrolling moves the view */
-.wheelhint { display: inline-block; vertical-align: middle; margin: 0 7px; overflow: visible; }
+.wheelhint { flex: none; margin: 0 7px; overflow: visible; }
 .wheelhint .wh-body { fill: none; stroke: var(--ink-3); stroke-width: 1.6; }
 .wheelhint .wh-track { stroke: var(--ink-3); stroke-width: 1.4; stroke-linecap: round; opacity: .35; }
 .wheelhint .wh-dot { fill: var(--ink-2); }
@@ -520,3 +522,31 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
 .linkish { font: inherit; color: var(--accent); background: none; border: 0; padding: 0;
   cursor: pointer; text-decoration: underline; }
 .linkish:hover { color: var(--ink); }
+
+/* Chevrons sweeping across the arrows in the direction the wheel is turning */
+.btn.navarrow { position: relative; }
+.btn.navarrow.lit::after {
+  content: "\203A\203A\203A"; position: absolute; inset: 0; pointer-events: none;
+  display: flex; align-items: center; justify-content: center;
+  letter-spacing: 5px; text-indent: 5px; font-weight: 700;
+  color: rgba(255,255,255,.65);
+}
+.btn.navarrow.back.lit::after { content: "\2039\2039\2039"; }
+@media (prefers-reduced-motion: no-preference) {
+  .btn.navarrow.fwd.lit::after { animation: chev-fwd .38s linear 1; }
+  .btn.navarrow.back.lit::after { animation: chev-back .38s linear 1; }
+}
+@keyframes chev-fwd {
+  0% { transform: translateX(-45%); opacity: 0; }
+  45% { opacity: .95; }
+  100% { transform: translateX(45%); opacity: 0; }
+}
+@keyframes chev-back {
+  0% { transform: translateX(45%); opacity: 0; }
+  45% { opacity: .95; }
+  100% { transform: translateX(-45%); opacity: 0; }
+}
+/* No room beside the triangle: the chips sit above the figure instead */
+#quick.stacked { position: static; margin: 4px 0 6px; padding: 0 var(--x0);
+  justify-content: flex-start; flex-wrap: wrap; }
+#quick.stacked .quick-col { flex-direction: row; flex-wrap: wrap; align-items: center; }

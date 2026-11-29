@@ -724,7 +724,8 @@
       const pale = b.unit.color === OPERON_PALETTE[1];
       const bg = el("g", { class: "opbar-g" }, svg);
       const r = el("rect", { x: x1, y: ry, width: x2 - x1, height: SUBROW_H, fill: base,
-                             "fill-opacity": pale ? 0.5 : 1, class: "opbar" }, bg);  // fmt: skip
+                             "fill-opacity": pale ? 0.5 : 1, stroke: "var(--bar-edge)",
+                             "stroke-width": 0.7, class: "opbar" }, bg);  // fmt: skip
       unitChevrons(bg, b, x1, x2, ry, view);
       hover(r, function () {
         const names = b.unit.genes.join(", ");
@@ -1771,7 +1772,8 @@
     // r = 0 notch: no relationship.
     el("rect", { x: xr(0) - 1.5, y: y - 3, width: 3, height: h + 6, fill: "var(--fig-bg)", stroke: "var(--fig-ink)", "stroke-width": 0.8 }, svg);
     el("rect", { x: x, y: y + h + 22, width: 16, height: 10, fill: "url(#nodata)" }, svg);
-    const nd = el("text", { x: x + 22, y: y + h + 31, "font-size": 10, fill: "var(--fig-ink)" }, svg);
+    const nd = el("text", { x: x + 22, y: y + h + 31, "font-size": 10, fill: "var(--fig-ink)",
+                            class: "keycap" }, svg);  // fmt: skip
     nd.textContent = "not measured";
     if (state.simMark && similar.size) {
       el("rect", { x: x + 120, y: y + h + 22, width: 16, height: 10, fill: "#8a8a8a" }, svg);
@@ -3091,6 +3093,9 @@
     // Placed after the frame settles: the key and the data switch are drawn in the same pass,
     // so their boxes are not final yet when this runs.
     requestAnimationFrame(function () { placeQuick(box); });
+    // Once more after layout has flushed: wrapping a capped label changes row heights, which
+    // moves the rows below it.
+    setTimeout(function () { placeQuick(box); }, 60);
   }
   /**
    * Line the two columns up with the figure's own margins and drop them below the key and the
@@ -3105,14 +3110,15 @@
       quickRO.observe(fig);
     }
     const f = fig.getBoundingClientRect();
-    const cap = document.querySelector("#main .keycap");
+    const caps = Array.prototype.slice.call(document.querySelectorAll("#main .keycap"));
     const ds = document.getElementById("ds-switch");
     const nav = document.getElementById("nav");
     let top = nav ? nav.getBoundingClientRect().bottom - f.top + 8 : 108;
-    if (cap) {
-      const r = cap.getBoundingClientRect();
-      box.style.left = Math.max(0, r.left - f.left) + "px";
-      top = Math.max(top, r.bottom - f.top + 26);          // clear the ramp and its ticks
+    if (caps.length) {
+      const left = Math.min.apply(null, caps.map(function (c) { return c.getBoundingClientRect().left; }));
+      const bot = Math.max.apply(null, caps.map(function (c) { return c.getBoundingClientRect().bottom; }));
+      box.style.left = Math.max(0, left - f.left) + "px";
+      top = Math.max(top, bot - f.top + 12);   // clear the ramp, its ticks and the legend row
     }
     if (ds && !ds.hidden) {
       const r = ds.getBoundingClientRect();
@@ -3121,26 +3127,50 @@
     }
     box.style.top = Math.round(top) + "px";
     // Each row is capped to the wedge actually free beside the triangle at its own height,
-    // measured off the drawn diamonds, so a long label wraps instead of covering data.
+    // measured off the drawn diamonds, so a long label wraps instead of covering data. If a row
+    // still will not fit, the whole block drops a little and is measured again: that always
+    // converges, because the wedges widen as the block moves up and the triangle narrows.
     const dias = Array.prototype.slice.call(document.querySelectorAll("#main .diamond"))
       .map(function (d) { return d.getBoundingClientRect(); });  // fmt: skip
     if (!dias.length) return;
-    box.querySelectorAll(".quick-col").forEach(function (col) {
-      const right = col.classList.contains("right");
-      Array.prototype.forEach.call(col.children, function (c) {
-        c.style.maxWidth = "";
-        const a = c.getBoundingClientRect();
-        let edge = right ? -Infinity : Infinity;
-        dias.forEach(function (r) {
-          if (a.top < r.bottom && a.bottom > r.top) {
-            edge = right ? Math.max(edge, r.right) : Math.min(edge, r.left);
-          }
+    const fit = function () {
+      // Cap each row to the wedge free beside the triangle at its own height.
+      box.querySelectorAll(".quick-col").forEach(function (col) {
+        const right = col.classList.contains("right");
+        Array.prototype.forEach.call(col.children, function (c) {
+          c.style.maxWidth = "";
+          const a = c.getBoundingClientRect();
+          let edge = right ? -Infinity : Infinity;
+          dias.forEach(function (r) {
+            if (a.top < r.bottom && a.bottom > r.top) {
+              edge = right ? Math.max(edge, r.right) : Math.min(edge, r.left);
+            }
+          });
+          if (!isFinite(edge)) return;
+          const room = (right ? a.right - edge : edge - a.left) - 10;
+          if (room > 60) c.style.maxWidth = Math.round(room) + "px";
         });
-        if (!isFinite(edge)) return;
-        const room = (right ? f.right - edge : edge - f.left) - 14;
-        if (room > 40) c.style.maxWidth = Math.round(room) + "px";
       });
-    });
+      // Capping wraps labels and so moves the rows below, which is why this verifies the
+      // finished layout rather than trusting the measurement above.
+      let clear = true;
+      box.querySelectorAll(".chip").forEach(function (c) {
+        const a = c.getBoundingClientRect();
+        dias.forEach(function (r) {
+          if (a.left < r.right - 0.5 && a.right > r.left + 0.5 &&
+              a.top < r.bottom - 0.5 && a.bottom > r.top + 0.5) clear = false;  // fmt: skip
+        });
+      });
+      return clear;
+    };
+    // The wedges narrow downward, so a row that will not fit cannot be rescued by moving the
+    // block: on a narrow window the chips drop into normal flow above the figure instead.
+    box.classList.remove("stacked");
+    if (!fit()) {
+      box.classList.add("stacked");
+      box.style.left = box.style.right = box.style.top = "";
+      box.querySelectorAll(".chip").forEach(function (c) { c.style.maxWidth = ""; });
+    }
   }
 
   // Scrolling over the figure walks along the chromosome: down goes forward, up goes back.

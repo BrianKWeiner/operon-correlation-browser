@@ -685,6 +685,7 @@ def test_viewer_quick_chips_stay_out_of_the_figure(page):
     pg, errors = page
     if pg.locator("#quick .chip").count() == 0:
         pytest.skip("this fixture has no switchable groups")
+    pg.wait_for_timeout(200)  # placement settles a frame after the draw
     bad = pg.evaluate(
         """() => {
       const bad = [], chips = [...document.querySelectorAll('#quick .chip')];
