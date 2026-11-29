@@ -75,6 +75,28 @@ expression:
     min_shared_samples: 10
     categories: data/expression_microarray_categories.tsv   # from categorize_samples.py
     source: "Public M. tuberculosis H37Rv microarray series from NCBI GEO, values as deposited, z-scored per gene within each series"
+  - key: rnaseq
+    name: GEO RNA-seq compendium
+    short_name: RNA-seq
+    matrix: data/expression_rnaseq.tsv.gz          # from build_expression_rnaseq.py
+    samples: data/expression_rnaseq_categories.tsv    # one row per used sample, with its series
+    center_by: gse
+    scale: zscore
+    min_group_size: 3
+    min_shared_samples: 10
+    categories: data/expression_rnaseq_categories.tsv
+    source: "Public M. tuberculosis H37Rv RNA-seq series from NCBI GEO: counts as log2(CPM+1), TPM/FPKM as log2(x+1), z-scored per gene within each series (operon-pair AUC 0.92)"
+  - key: combined
+    name: GEO microarray + RNA-seq
+    short_name: Combined
+    matrix: data/expression_combined.tsv.gz
+    samples: data/expression_combined_categories.tsv
+    center_by: gse
+    scale: zscore
+    min_group_size: 3
+    min_shared_samples: 10
+    categories: data/expression_combined_categories.tsv
+    source: "Microarray and RNA-seq compendia side by side; each series z-scored separately, so platforms combine (operon-pair AUC 0.93)"
 
 # Published operon / transcription-unit maps, converted by fetch_operons.py (data/operons/).
 # Order: odd-numbered sets go below the gene row, even-numbered above (split layout).

@@ -198,3 +198,7 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
 #search-list li .prod { display: block; color: var(--ink-3); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #search-list li.more { color: var(--ink-3); font-style: italic; cursor: default; background: none; }
 #search-list mark { background: #fff1a8; color: inherit; padding: 0; }
+
+/* Operon bars center their operon when clicked */
+.opbar { cursor: pointer; }
+.opbar:hover, .opbar:focus { stroke: #000; stroke-width: 1.5; outline: none; }

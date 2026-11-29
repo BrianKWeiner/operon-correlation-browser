@@ -208,7 +208,7 @@ def write_scatter_data(cfg: Config, d: dict, log=print) -> dict | None:
 
         cpath = (cfg.path.parent / d["categories"]).resolve()
         ct = pd.read_csv(cpath, sep="\t", index_col=0, dtype=str).fillna("")
-        ct = ct.reindex(samples).fillna("")
+        ct = ct[~ct.index.duplicated(keep="first")].reindex(samples).fillna("")
         cats = sorted(c for c in ct["category"].unique() if c) if "category" in ct else []
         if cats:
             idx = {c: i for i, c in enumerate(cats)}

@@ -126,7 +126,18 @@ def load_expression(
         st.index = st.index.astype(str)
         if center_by not in st.columns:
             raise ValueError(f"{samples}: no column {center_by!r}; columns are {list(st.columns)}")
-        groups = st[center_by].reindex(df.columns)
+        col = st[center_by].astype(str)
+        dup = col.index.duplicated(keep=False)
+        if dup.any():
+            # A sample listed twice is fine if both rows put it in the same group.
+            clash = col[dup].groupby(level=0).nunique()
+            if (clash > 1).any():
+                raise ValueError(
+                    f"{samples}: samples listed twice with different {center_by!r}, "
+                    f"e.g. {list(clash[clash > 1].index[:5])}"
+                )
+            col = col[~col.index.duplicated(keep="first")]
+        groups = col.reindex(df.columns)
         if groups.isna().any():
             missing = list(groups[groups.isna()].index[:5])
             raise ValueError(f"{samples}: samples missing from the table, e.g. {missing}")

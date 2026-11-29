@@ -184,3 +184,19 @@ def test_viewer_search_autocompletes_tags_names_and_products(page):
     assert pg.evaluate("location.hash").startswith("#" + target)
     assert pg.locator("#search-list").is_hidden()
     assert errors == []
+
+
+def test_viewer_click_operon_bar_centers_it(page):
+    pg, errors = page
+    pg.evaluate("location.hash = '#SYN0068'")
+    pg.wait_for_timeout(100)
+    bar = pg.locator("#main .opbar").first
+    bar.click()
+    pg.wait_for_timeout(100)
+    data = pg.evaluate("""() => {
+        const s = window.OCB_VIEWER.state;
+        return window.OCB_DATA.reference.replicons[s.rep].genes[s.center].id;
+    }""")
+    units = pg.evaluate("window.OCB_DATA.operon_sets.flatMap(s => s.units.map(u => u.genes))")
+    assert any(data in u and u.index(data) == (len(u) - 1) // 2 for u in units)
+    assert errors == []

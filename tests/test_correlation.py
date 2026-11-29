@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from ocb.correlation import pearson_band, pearson_pair
 
@@ -80,3 +81,16 @@ def test_zscore_within_group_and_small_groups(tmp_path):
                              scale="zscore", min_group_size=2)  # fmt: skip
     assert rep["samples"] == 6  # the one-sample group Z is dropped
     assert np.allclose(m[0, :3], m[0, 3:])  # both series identical after z-scoring
+
+
+def test_samples_listed_twice_must_agree(tmp_path):
+    from ocb.correlation import load_expression
+
+    (tmp_path / "e.tsv").write_text("gene\ts1\ts2\ts3\ts4\na\t1\t2\t3\t4\nb\t2\t1\t4\t3\n")
+    (tmp_path / "ok.tsv").write_text("sample\tgse\ns1\tA\ns1\tA\ns2\tA\ns3\tB\ns4\tB\n")
+    load_expression(tmp_path / "e.tsv", ["a", "b"], samples=tmp_path / "ok.tsv", center_by="gse")
+    (tmp_path / "bad.tsv").write_text("sample\tgse\ns1\tA\ns1\tC\ns2\tA\ns3\tB\ns4\tB\n")
+    with pytest.raises(ValueError, match="listed twice"):
+        load_expression(
+            tmp_path / "e.tsv", ["a", "b"], samples=tmp_path / "bad.tsv", center_by="gse"
+        )

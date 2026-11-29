@@ -402,9 +402,31 @@
         return "<b>" + esc(tl.set.name) + "</b>: operon " + esc(b.unit.id) +
           (b.unit.condition ? " <span class='dim'>(" + esc(b.unit.condition) + ")</span>" : "") +
           "<br>" + b.unit.genes.length + " genes: " + esc(names) +
-          "<br><span class='dim'>" + esc(tl.set.source || "") + "</span>";
+          "<br><span class='dim'>" + esc(tl.set.source || "") + "</span>" +
+          "<br><span class='dim'>click to center this operon</span>";
       }, function () { highlightGenes(view, b.unit.genes, true); }, function () { highlightGenes(view, b.unit.genes, false); });
+      r.setAttribute("tabindex", "0");
+      r.setAttribute("role", "button");
+      r.setAttribute("aria-label", tl.set.name + " operon " + b.unit.id + ", " + b.unit.genes.length + " genes. Press Enter to center it");
+      r.addEventListener("click", function () { centerOperon(b.unit, view); });
+      r.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); centerOperon(b.unit, view); } });
     });
+  }
+
+  /** Center an operon: its middle gene (the left-middle one for an even count) goes to the center. */
+  function centerOperon(unit, view) {
+    const idxs = unit.genes.map(function (id) { return view.rep.index.get(id); })
+      .filter(function (i) { return i !== undefined; }).sort(function (a, b) { return a - b; });
+    if (!idxs.length) return;
+    // A unit spanning the origin of a circular replicon: order it from its start across the origin.
+    let k = 0;
+    for (let j = 1; j < idxs.length; j++) if (idxs[j] - idxs[j - 1] > idxs.length + 50) k = j;
+    const ordered = idxs.slice(k).concat(idxs.slice(0, k));
+    const mid = ordered[(ordered.length - 1) >> 1];
+    if (mid === state.center) return;
+    const col = view.colOf.get(view.rep.genes[mid].id);
+    if (col !== undefined) slideTo(mid, col);
+    else { state.center = mid; render(true); }
   }
 
   // ---- Transcript sites ------------------------------------------------------
