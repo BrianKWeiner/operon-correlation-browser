@@ -1,7 +1,7 @@
 """Expression to correlation, and banding along the replicon.
 
 The viewer only needs correlations between genes at most ``k`` positions apart,
-so we store a band rather than the full matrix (plan section 6.3).
+so we store a band rather than the full matrix.
 """
 
 from __future__ import annotations
@@ -82,7 +82,7 @@ def pearson_pair(a: np.ndarray, b: np.ndarray, min_shared: int = 3) -> float | N
     return round(max(-1.0, min(1.0, r)), DECIMALS)
 
 
-# ---- Loading inputs (plan section 5.3) ---------------------------------------
+# ---- Loading inputs -----------------------------------------------------------
 
 
 def _read_table(path):

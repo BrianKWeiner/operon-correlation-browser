@@ -1,4 +1,4 @@
-"""Orthologs by reciprocal best hits, or from a supplied table (plan section 6.2).
+"""Orthologs by reciprocal best hits, or from a supplied table.
 
 Gene A in the reference and gene B in a comparison genome are orthologs when B
 is A's best hit and A is B's best hit, among hits passing the E-value, identity

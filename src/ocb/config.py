@@ -1,4 +1,4 @@
-"""Load and validate the YAML configuration (plan section 5.1).
+"""Load and validate the YAML configuration.
 
 Paths in the configuration are relative to the configuration file. Every
 problem is reported with the file and key it came from.

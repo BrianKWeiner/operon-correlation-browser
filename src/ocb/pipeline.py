@@ -1,4 +1,4 @@
-"""Run the build stages (plan section 4.3).
+"""Run the build stages.
 
 Each stage reads the previous stages' files from the work directory and writes
 its own, so any stage can be re-run alone and its output inspected.
@@ -247,7 +247,7 @@ def _read_operons(cfg: Config, log=print, public: bool = False) -> list[dict]:
 
 
 def _read_sites(cfg: Config, replicons: list[str], log=print, public: bool = False) -> list[dict]:
-    """Transcript site sets (plan section 5.6): replicon, position, strand, type, and
+    """Transcript site sets: replicon, position, strand, type, and
     optional class, condition, score. Replicon accessions are matched with or without
     their version suffix."""
     import csv
@@ -429,7 +429,7 @@ def stage_annotate(cfg: Config, log=print) -> None:
 
 
 def stage_operons(cfg: Config, log=print) -> None:
-    """Read each supplied operon prediction set (plan section 5.5) into work/operons.json.
+    """Read each supplied operon prediction set into work/operons.json.
 
     Config entries: {key, name, file, source, condition (optional filter on the file's
     condition column)}. Gene identifiers are matched to reference ids or their aliases.

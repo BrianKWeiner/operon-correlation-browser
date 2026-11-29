@@ -1,4 +1,4 @@
-"""Read GenBank files into per-genome gene tables (plan sections 5.2 and 6.1).
+"""Read GenBank files into per-genome gene tables.
 
 Each genome becomes a list of replicons, each with its genes in coordinate
 order. Genes come from CDS and RNA features, plus ``gene`` features that have

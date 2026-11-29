@@ -826,7 +826,7 @@
 
   // ---- Comparison rows ------------------------------------------------------
   function chooseAnchor(c, view) {
-    // The center gene's ortholog; otherwise the nearest gene in view that has one (plan section 6.5).
+    // The center gene's ortholog; otherwise the nearest gene in view that has one.
     const hasOrth = function (col) { const i = view.cols[col]; return i !== null && c.orth[view.rep.genes[i].id] !== undefined; };
     if (hasOrth(HALF)) return HALF;
     const center = view.rep.genes[view.cols[HALF]];

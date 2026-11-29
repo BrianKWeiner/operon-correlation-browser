@@ -1,4 +1,4 @@
-"""Synthetic dataset for developing and testing the viewer (plan milestone 1).
+"""Synthetic dataset for developing and testing the viewer.
 
 Everything here is invented. It plants features the viewer must handle:
 

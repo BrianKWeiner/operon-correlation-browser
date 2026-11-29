@@ -4,7 +4,7 @@ Usage:  python -I fetch_sites.py [--refresh]
 
 Raw downloads go to ./data/sites/raw/<key>/ (git-ignored); each file's URL, access date,
 SHA256 and licence are recorded in ./data/sites/raw/PROVENANCE.tsv. Each converted set is
-written to ./data/sites/<key>.tsv with the plan section 5.6 columns
+written to ./data/sites/<key>.tsv with the site-file columns
 
     replicon  position  strand  type  class  condition  score
 

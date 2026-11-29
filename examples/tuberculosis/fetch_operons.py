@@ -4,7 +4,7 @@ Usage:  python fetch_operons.py [--refresh] [--diamond PATH]
 
 Raw downloads go to ./data/operons/raw/<key>/ (git-ignored) and each file's URL, access
 date and SHA256 are recorded in ./data/operons/PROVENANCE.tsv. Each converted set is written
-to ./data/operons/<key>.tsv with header ``gene  operon  condition`` (plan section 5.5): one
+to ./data/operons/<key>.tsv with header ``gene  operon  condition``: one
 row per gene per unit, genes as H37Rv locus tags from ./work/mtb.genes.tsv (NC_000962.3,
 CDS only). Identifiers that cannot be mapped are listed in ./data/operons/<key>.unmapped.tsv
 and counted in ./data/operons/SUMMARY.tsv.
