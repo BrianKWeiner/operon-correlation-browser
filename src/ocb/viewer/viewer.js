@@ -1503,7 +1503,7 @@
       if (an) {
         an[2].filter(function (d) { return !isDuf(d[0]); }).forEach(function (d) {
           const p = ANN.pfam[d[0]];
-          items.push("Pfam domain <b>" + esc(p[0]) + "</b> (" + esc(p[1]) + "), residues " + d[1] + "–" + d[2]);
+          items.push("Pfam domain " + pfamLink(d[0], "<b>" + esc(p[0]) + "</b>") + " (" + esc(p[1]) + "), residues " + d[1] + "–" + d[2]);
         });
         cogCats(an[1]).forEach(function (c) {
           if (c[0] !== "S" && c[0] !== "R") items.push("COG category <b>" + esc(c[0]) + "</b>: " + esc(c[1]) + " (" + esc(an[1]) + ", " + esc(ANN.cog[an[1]][0]) + ")");
@@ -1516,6 +1516,11 @@
     return box;
   }
 
+  // Pfam families now live in InterPro; one page per accession.
+  function pfamUrl(acc) { return "https://www.ebi.ac.uk/interpro/entry/pfam/" + encodeURIComponent(acc.split(".")[0]) + "/"; }
+  function pfamLink(acc, text) {
+    return "<a href='" + pfamUrl(acc) + "' target='_blank' rel='noopener' title='Open " + esc(acc) + " in InterPro/Pfam'>" + text + "</a>";
+  }
   function architectures(rows) {
     const wrap = document.createElement("div");
     const grid = document.createElement("div"); grid.className = "arch";
@@ -1564,23 +1569,26 @@
       const cg = cell(cc.length ? esc(cc.map(function (c) { return c[0]; }).join("")) + " <span class='dim'>" + esc((a[1] || "").replace(/^COG/, "")) + "</span>" : "<span class='dim'>–</span>", "cg");
       if (cc.length) cg.title = a[1] + ": " + ANN.cog[a[1]][0] + "\n" + cc.map(function (c) { return c[0] + " = " + c[1]; }).join("\n");
       const dm = cell("", "dm");
-      const svg = el("svg", { width: SW, height: 22 });
+      const svg = el("svg", { width: SW, height: 30 });
       dm.appendChild(svg);
       if (!a || !a[0]) { el("text", { x: 4, y: 15, "font-size": 11, fill: "#767676" }, svg).textContent = ANN ? "no Pfam domain" : ""; return; }
       const x0 = 5 + shift[k] * scale;
       el("line", { x1: x0, x2: x0 + a[0] * scale, y1: 11, y2: 11, stroke: "#888", "stroke-width": 3 }, svg);
-      el("text", { x: Math.min(SW - 2, x0 + a[0] * scale + 2), y: 21, "font-size": 8, fill: "#999", "text-anchor": "end" }, svg).textContent = a[0] + " aa";
+      el("text", { x: Math.min(SW - 2, x0 + a[0] * scale + 2), y: 29, "font-size": 8, fill: "#999", "text-anchor": "end" }, svg).textContent = a[0] + " aa";
       a[2].forEach(function (d) {
         const p = ANN.pfam[d[0]] || [d[0], ""];
         const x = x0 + (d[1] - 1) * scale, w = Math.max(2, (d[2] - d[1] + 1) * scale);
         const fill = colorOf(d[0]);
-        const box = el("rect", { x: x, y: 3, width: w, height: 16, rx: 4, fill: fill, stroke: "#0006" }, svg);
+        const link = el("a", { href: pfamUrl(d[0]), target: "_blank", rel: "noopener", class: "domlink",
+          "aria-label": p[0] + " (" + d[0] + "), residues " + d[1] + " to " + d[2] + ": open in InterPro/Pfam" }, svg);
+        const box = el("rect", { x: x, y: 3, width: w, height: 16, rx: 4, fill: fill, stroke: "#0006" }, link);
         if (w > p[0].length * 5.6 + 4) {
-          el("text", { x: x + w / 2, y: 14.5, "text-anchor": "middle", "font-size": 9, fill: isDark(fill) ? "#fff" : "#000" }, svg).textContent = p[0];
+          el("text", { x: x + w / 2, y: 14.5, "text-anchor": "middle", "font-size": 9, fill: isDark(fill) ? "#fff" : "#000" }, link).textContent = p[0];
         }
         hover(box, function () {
           return "<b>" + esc(p[0]) + "</b> " + esc(d[0]) + "<br>" + esc(p[1]) + (p[2] ? " <span class='dim'>(clan " + esc(p[2]) + ")</span>" : "") +
-            "<br><span class='dim'>" + esc(g.id) + " residues " + d[1] + "–" + d[2] + "</span>";
+            "<br><span class='dim'>" + esc(g.id) + " residues " + d[1] + "–" + d[2] + "</span>" +
+            "<br><span class='dim'>click to open the Pfam entry</span>";
         });
       });
     });
@@ -1590,7 +1598,7 @@
       count.forEach(function (n, acc) {
         const p = ANN.pfam[acc] || [acc, ""];
         const s = document.createElement("span");
-        s.innerHTML = "<span class='sw' style='background:" + colorOf(acc) + "'></span><b>" + esc(p[0]) + "</b> " + esc(p[1]) + " <span class='dim'>(" + n + " of " + rows.filter(function (r) { return r.gene; }).length + ")</span>";
+        s.innerHTML = "<span class='sw' style='background:" + colorOf(acc) + "'></span>" + pfamLink(acc, "<b>" + esc(p[0]) + "</b>") + " " + esc(p[1]) + " <span class='dim'>(" + n + " of " + rows.filter(function (r) { return r.gene; }).length + ")</span>";
         key.appendChild(s);
       });
       wrap.appendChild(key);

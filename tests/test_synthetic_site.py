@@ -115,6 +115,9 @@ def test_viewer_gene_panel_shows_ortholog_domains(page):
     assert page.evaluate("document.getElementById('gene-dlg').open")
     rows = page.locator("#gene-body .arch .lt").count()
     assert rows == 1 + 3  # reference plus one row per comparison genome
+    link = page.locator("#gene-body a.domlink").first
+    assert link.get_attribute("href").startswith("https://www.ebi.ac.uk/interpro/entry/pfam/PF")
+    assert link.get_attribute("target") == "_blank"
     page.keyboard.press("Escape")
     assert not page.evaluate("document.getElementById('gene-dlg').open")
     assert not errors
