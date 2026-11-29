@@ -462,3 +462,8 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
 /* Gene symbols step down while a whole-unit arrow is drawn over their row */
 .genename.name-dropped { transform: translateY(7px); font-weight: 700; fill: var(--fig-ink); }
 @media (prefers-reduced-motion: no-preference) { .genename { transition: transform .12s; } }
+/* An Rv number with no working protein behind it, called out where the data is missing */
+.pseudo-badge { display: inline-block; vertical-align: middle; margin-right: 8px;
+  padding: 2px 8px; border-radius: 6px; background: #b2182b; color: #fff;
+  font-size: 13px; font-weight: 800; letter-spacing: .04em; cursor: help; }
+:root[data-theme="dark"] .pseudo-badge { background: #e05c6e; color: #1c1c21; }

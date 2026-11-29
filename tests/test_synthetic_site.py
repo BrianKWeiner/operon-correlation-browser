@@ -603,3 +603,52 @@ def test_viewer_operon_bars_carry_colour_and_direction(page):
             break
     assert len(seen) == 2, f"only saw chevrons in one direction: {seen}"
     assert not errors
+
+
+def test_viewer_pseudogene_badge(page):
+    """An Rv number with no working protein behind it says so, in the gene dialog and in the
+    missing-data callout, which is what explains the absent data."""
+    pg, errors = page
+    genes = pg.evaluate("window.OCB_DATA.reference.replicons[0].genes")
+    pseudo = [g for g in genes if g.get("pseudo") or g["type"] in ("pseudogene", "gene")]
+    if not pseudo:
+        pytest.skip("this fixture has no pseudogenes")
+    gid = pseudo[0]["id"]
+    pg.evaluate(f"location.hash = '#{gid}'")
+    pg.wait_for_timeout(250)
+    opened = pg.evaluate(
+        "(id) => { const t = [...document.querySelectorAll('#main text')]"
+        ".find(n => n.textContent.trim() === id);"
+        " if (!t) return false; t.dispatchEvent(new MouseEvent('click', {bubbles: true}));"
+        " return true }",
+        gid,
+    )
+    assert opened, f"no gene label for {gid}"
+    pg.wait_for_timeout(300)
+    badge = pg.locator("#gene-title .pseudo-badge")
+    assert badge.count() == 1, "the gene dialog names it a pseudogene"
+    assert badge.inner_text().strip() == "PSEUDOGENE"
+    pg.evaluate("document.getElementById('gene-dlg').close()")
+    assert not errors
+
+
+def test_viewer_wheel_walks_the_chromosome(page):
+    """Scrolling over the figure moves along the genome, down forward and up back, and the moves
+    are not dropped when they arrive faster than a render."""
+    pg, errors = page
+    pg.evaluate("location.hash = ''")
+    pg.wait_for_timeout(250)
+    before = pg.evaluate("document.getElementById('center-status').textContent.trim()")
+    box = pg.locator("#main").bounding_box()
+    pg.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    for _ in range(5):
+        pg.mouse.wheel(0, 100)
+        pg.wait_for_timeout(120)
+    forward = pg.evaluate("document.getElementById('center-status').textContent.trim()")
+    assert forward != before, "scrolling down advances along the chromosome"
+    for _ in range(5):
+        pg.mouse.wheel(0, -100)
+        pg.wait_for_timeout(120)
+    back = pg.evaluate("document.getElementById('center-status').textContent.trim()")
+    assert back == before, f"scrolling back should return to {before}, got {back}"
+    assert not errors

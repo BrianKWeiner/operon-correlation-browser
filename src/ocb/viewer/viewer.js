@@ -397,6 +397,32 @@
 
   function residMode() { return state.color === "resid" && !!corrSet.key; }
   /** Genes this data set never measured, so every diamond touching them is blank. */
+  /**
+   * Some Rv numbers survive from the first H37Rv annotation but no longer carry a protein: the
+   * record either tags them /pseudo or keeps a bare gene entry with no coding sequence at all
+   * (Rv2280 is one of these). Either way there is often nothing for an expression study to
+   * measure, so the gene says what it is rather than leaving an empty plot unexplained.
+   */
+  function pseudoKind(g) {
+    if (!g) return null;
+    if (g.pseudo || g.type === "pseudogene") {
+      return { label: "PSEUDOGENE",
+               why: "The annotation tags " + g.id + " as a pseudogene: a disrupted copy that is " +
+                    "no longer expected to make a working protein." };  // fmt: skip
+    }
+    if (g.type === "gene") {
+      return { label: "PSEUDOGENE",
+               why: "The annotation keeps a gene entry for " + g.id + " but no coding sequence, " +
+                    "so it carries no protein and no product. It is an Rv number held over from " +
+                    "the original annotation." };  // fmt: skip
+    }
+    return null;
+  }
+  function pseudoBadge(g) {
+    const k = pseudoKind(g);
+    return k ? "<span class='pseudo-badge' title='" + esc(k.why) + "'>" + k.label + "</span> " : "";
+  }
+
   function noDataSet() {
     if (!corrSet._nodata) {
       corrSet._nodata = new Set(corrSet.no_data || []);
@@ -2153,9 +2179,14 @@
     // empty pair of axes.
     const unmeasured = missingIn(ga, gb);
     if (unmeasured.length) {
-      body.innerHTML = "<p class='no-data-msg'>Missing data</p><p class='no-data-why'>" +
+      const why = unmeasured.map(pseudoKind).filter(Boolean)
+        .map(function (k) { return k.why; });  // fmt: skip
+      body.innerHTML = "<p class='no-data-msg'>" +
+        unmeasured.map(function (g) { return pseudoBadge(g); }).join("") +
+        "Missing data</p><p class='no-data-why'>" +
         esc(missingText(ga, gb)) + ". There is nothing to plot for this pair.</p>" +
-        "<p class='dim'>" + esc(set.source || "") + "</p>";
+        (why.length ? "<p class='no-data-why'>" + esc(why.join(" ")) + "</p>" : "") +
+        "<p class='dim'>" + esc(set.source || "") + "</p>";  // fmt: skip
       hideTip();
       dlg.appendChild(tip);
       if (!dlg.open) dlg.showModal();
@@ -2501,7 +2532,8 @@
       " &nbsp;<span class='prod'>" + esc(head.product || "") + "</span>" +
       (refGene ? "" : " <span class='dim'>(" + esc(only.comp.display_name) + "; no ortholog among the reference genes in view)</span>");
     const isReg = refGene && regulatorOf(refGene);
-    title.innerHTML = (isReg ? "<span class='reg-badge'>regulator</span> " : "") + title.innerHTML;
+    title.innerHTML = pseudoBadge(refGene || head) +
+      (isReg ? "<span class='reg-badge'>regulator</span> " : "") + title.innerHTML;  // fmt: skip
     const body = document.getElementById("gene-body");
     body.innerHTML = "";
 
@@ -2940,6 +2972,37 @@
     const n = geneNodes[HALFV + parseInt(b.dataset.step, 10)];
     if (n) n.classList.add("nav-target");
   }
+  // Scrolling over the figure walks along the chromosome: down goes forward, up goes back.
+  // Deltas accumulate and are spent once per frame, so a trackpad's stream of small events
+  // moves a gene at a time instead of flinging the view.
+  (function () {
+    const fig = document.getElementById("figure");
+    if (!fig) return;
+    const WHEEL_PX = 50;          // scroll distance that counts as one gene
+    let acc = 0, raf = 0;
+    fig.addEventListener("wheel", function (e) {
+      if (e.ctrlKey || e.metaKey) return;      // leave browser zoom alone
+      const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
+      if (!dy) return;
+      e.preventDefault();
+      acc += dy;
+      if (raf) return;
+      raf = requestAnimationFrame(function () {
+        raf = 0;
+        const n = Math.trunc(acc / WHEEL_PX);
+        if (!n) return;
+        acc -= n * WHEEL_PX;
+        // Jump rather than slide: the slide animation drops the moves that arrive while it
+        // runs, which makes continuous scrolling feel stuck.
+        const rep = ref.replicons[state.rep], len = rep.genes.length;
+        let c = state.center + n;
+        c = rep.topology === "linear" ? Math.max(0, Math.min(len - 1, c)) : ((c % len) + len) % len;
+        if (c === state.center) return;
+        state.center = c;
+        render(true);
+      });
+    }, { passive: false });
+  })();
   document.querySelectorAll("#nav button").forEach(function (b) {
     b.addEventListener("click", function () { move(parseInt(b.dataset.step, 10)); });
     ["mouseenter", "focus"].forEach(function (ev) { b.addEventListener(ev, function () { navTarget(b, true); }); });
