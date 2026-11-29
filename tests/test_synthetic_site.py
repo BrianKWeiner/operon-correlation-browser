@@ -430,3 +430,32 @@ def test_viewer_predicted_binding_sites(page):
     pg.evaluate(f"location.hash = '#{centre}'")
     pg.wait_for_timeout(150)
     assert not errors
+
+
+def test_viewer_header_and_genome_dial(page):
+    """The organism leads the page, the browser title is black, and the genome dial marks where
+    the centred gene sits and jumps there when clicked."""
+    pg, errors = page
+    org = pg.locator("#org-name")
+    assert org.inner_text() == pg.evaluate("window.OCB_DATA.reference.display_name")
+    assert pg.evaluate("getComputedStyle(document.getElementById('title')).color") == "rgb(0, 0, 0)"
+    # The organism sits above the browser title in the document.
+    assert pg.evaluate(
+        "document.getElementById('org-name').compareDocumentPosition("
+        "document.getElementById('title')) & Node.DOCUMENT_POSITION_FOLLOWING"
+    ) != 0
+    # The status line names the gene and no longer counts it out of the total.
+    status = pg.locator("#center-status").inner_text()
+    assert status.startswith("Centered on") and " of " not in status
+
+    dial = pg.locator("#genome-dial")
+    assert dial.count() == 1
+    texts = pg.evaluate("Array.from(document.querySelectorAll('#genome-dial text')).map(t => t.textContent)")
+    assert any("%" in t for t in texts), "the dial reports how far along the replicon we are"
+    before = pg.evaluate("location.hash")
+    box = dial.bounding_box()
+    # Click the far side of the face; it must move somewhere else on the chromosome.
+    pg.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] - 4)
+    pg.wait_for_timeout(300)
+    assert pg.evaluate("location.hash") != before
+    assert not errors

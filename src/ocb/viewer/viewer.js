@@ -986,8 +986,8 @@
     document.getElementById("org-name").textContent = ref.display_name;
     document.getElementById("replicon-name").textContent = ref.replicons.length > 1 ? "(" + rep.name + ")" : "";
     document.getElementById("center-status").innerHTML = "Centered on <b>" + esc(center.id) + "</b>" +
-      (center.name ? " <i>" + esc(center.name) + "</i>" : "") + " &middot; gene " + (state.center + 1).toLocaleString() +
-      " of " + rep.genes.length.toLocaleString() + (ref.replicons.length > 1 ? " on " + esc(rep.name) : "");
+      (center.name ? " <i>" + esc(center.name) + "</i>" : "");
+    drawGenomeDial(rep, center);
     const linear = rep.topology === "linear";
     document.querySelectorAll("#nav button").forEach(function (b) {
       const s = parseInt(b.dataset.step, 10);
@@ -1287,6 +1287,86 @@
       box.appendChild(b);
     });
   }
+  // ---- Genome dial: where the centered gene sits on the chromosome ----------------
+  // A clock face of the replicon. The origin is at twelve o'clock and the angle is the gene's
+  // own coordinate, so the tick lands where the gene really is rather than where its index falls.
+  const DIAL_R = 31, DIAL_C = 42;
+  function dialAngle(pos, length) { return 2 * Math.PI * (pos / Math.max(1, length)); }
+  function dialPoint(angle, r) {
+    return [DIAL_C + r * Math.sin(angle), DIAL_C - r * Math.cos(angle)];
+  }
+
+  function drawGenomeDial(rep, center) {
+    const svg = document.getElementById("genome-dial");
+    if (!svg) return;
+    svg.innerHTML = "";
+    const L = rep.length || (rep.genes.length ? rep.genes[rep.genes.length - 1].end : 1);
+    const linear = rep.topology === "linear";
+    el("circle", { cx: DIAL_C, cy: DIAL_C, r: DIAL_R, fill: "#fff", stroke: "#c8ccd1",
+                   "stroke-width": 1.5 }, svg);  // fmt: skip
+    // Quarter marks, and the origin at twelve o'clock for a circular replicon.
+    for (let q = 0; q < 4; q++) {
+      const a = (q * Math.PI) / 2;
+      const p1 = dialPoint(a, DIAL_R - 3), p2 = dialPoint(a, DIAL_R);
+      el("line", { x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1], stroke: "#c8ccd1" }, svg);
+    }
+    if (!linear) {
+      const t = el("text", { x: DIAL_C, y: 11, "text-anchor": "middle", "font-size": 7,
+                             fill: "#9aa0a6" }, svg);  // fmt: skip
+      t.textContent = "0";
+    }
+    const mid = (center.start + center.end) / 2;
+    const a = dialAngle(mid, L);
+    const inner = dialPoint(a, DIAL_R - 9), outer = dialPoint(a, DIAL_R + 2);
+    el("line", { x1: inner[0], y1: inner[1], x2: outer[0], y2: outer[1], stroke: "var(--accent)",
+                 "stroke-width": 2.5, "stroke-linecap": "round" }, svg);  // fmt: skip
+    const pct = Math.round((100 * mid) / L);
+    const lab = el("text", { x: DIAL_C, y: DIAL_C + 3, "text-anchor": "middle", "font-size": 10,
+                             fill: "#444" }, svg);  // fmt: skip
+    lab.textContent = (mid / 1e6).toFixed(2) + " Mb";
+    const sub = el("text", { x: DIAL_C, y: DIAL_C + 13, "text-anchor": "middle", "font-size": 8,
+                             fill: "#9aa0a6" }, svg);  // fmt: skip
+    sub.textContent = pct + "%";
+    svg.setAttribute("aria-label", "Centered at " + (mid / 1e6).toFixed(2) + " Mb, " + pct +
+      "% along " + rep.name + ". Click to jump elsewhere on the chromosome.");  // fmt: skip
+    svg.setAttribute("tabindex", "0");
+    // A click anywhere on the face jumps to the gene nearest that angle.
+    // The whole face is clickable, out to the edge of the widget, so the rim is easy to hit.
+    const hit = el("rect", { x: 0, y: 0, width: 2 * DIAL_C, height: 2 * DIAL_C,
+                             fill: "transparent" }, svg);  // fmt: skip
+    const geneAt = function (e) {
+      const b = svg.getBoundingClientRect();
+      const dx = e.clientX - b.left - DIAL_C, dy = e.clientY - b.top - DIAL_C;
+      let ang = Math.atan2(dx, -dy);
+      if (ang < 0) ang += 2 * Math.PI;
+      const want = (ang / (2 * Math.PI)) * L;
+      let best = 0, bd = Infinity;
+      rep.genes.forEach(function (g, i) {
+        const d = Math.abs((g.start + g.end) / 2 - want);
+        if (d < bd) { bd = d; best = i; }
+      });
+      return best;
+    };
+    hover(hit, function () {
+      const g = rep.genes[dialHover === null ? 0 : dialHover];
+      return g ? "<b>" + esc(g.id) + "</b>" + (g.name ? " <i>" + esc(g.name) + "</i>" : "") +
+        "<br>" + ((g.start / 1e6).toFixed(2)) + " Mb &middot; click to go there" : "";
+    });
+    hit.addEventListener("mousemove", function (e) { dialHover = geneAt(e); });
+    hit.addEventListener("click", function (e) {
+      state.center = geneAt(e);
+      render(true);
+    });
+    svg.addEventListener("keydown", function (e) {
+      const step = e.key === "ArrowRight" ? 40 : e.key === "ArrowLeft" ? -40 : 0;
+      if (!step) return;
+      e.preventDefault();
+      state.center = (state.center + step + rep.genes.length) % rep.genes.length;
+      render(true);
+    });
+  }
+  let dialHover = null;
+
   function drawKey(svg, top, bottom) {
     const x = X0 + 30, w = 220, h = 10, y = top + 22;
     const cap = el("text", { x: x, y: y - 6, fill: "#fff", "font-size": 11, "font-weight": "bold" }, svg);
