@@ -34,6 +34,8 @@ DATA_FILES = (
     + ["data/expression_microarray_series.tsv", "data/expression_rnaseq_series.tsv"]
     + ["data/operons/roback2007.tsv", "data/operons/uplekar2013.tsv"]
     + ["data/sites/cortes2013.tsv", "data/sites/dhalluin2023.tsv", "data/sites/ju2024.tsv"]
+    + ["data/sites/shell2015.tsv", "data/junctions/junctions.tsv", "data/genes/essentiality.tsv",
+       "data/expression_rnaseq_flags.tsv"]
     + [f"work/{k}.{s}" for k in KEYS
        for s in ("genes.tsv", "replicons.tsv", "proteins.faa", "pfam.tsv", "cog.tsv",
                  "alphafold.tsv")]
@@ -72,7 +74,17 @@ data/expression_combined.tsv.gz   Both side by side.
 data/operons/                     Roback et al. 2007 and Uplekar et al. 2013 operon maps as
                                   gene/operon tables. CC BY-NC (as published).
 data/sites/                       Transcription start sites and 3' ends: Cortes et al. 2013,
-                                  D'Halluin et al. 2023, Ju et al. 2024. CC BY.
+                                  D'Halluin et al. 2023, Ju et al. 2024; Shell et al. 2015
+                                  start sites (used for the junction table). CC BY.
+data/junctions/junctions.tsv      Same-strand neighbor junctions (gap <= 300 bp): start-site
+                                  class, antisense start, predicted hairpin (ViennaRNA) and
+                                  SEnd-seq readthrough (Ju et al. 2024 reads, GEO GSE211992).
+                                  Built by build_extras.py; provenance in the file header.
+data/genes/essentiality.tsv       TnSeq calls (DeJesus et al. 2017) and CRISPRi calls and
+                                  vulnerability index (Bosch et al. 2021), with a possible
+                                  polar-effect note. CC BY 4.0.
+data/expression_rnaseq_flags.tsv  RNA-seq series flagged for read sharing between
+                                  overlapping genes.
 work/*.genes.tsv, *.replicons.tsv, *.proteins.faa
                                   Genes and proteins read from the GenBank files.
 work/orthologs.tsv                Reciprocal best hits (DIAMOND) to each related genome.
