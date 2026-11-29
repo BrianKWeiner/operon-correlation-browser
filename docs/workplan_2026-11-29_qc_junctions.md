@@ -68,7 +68,7 @@ reports:
 
 - Junction marks sit in a 2 x 2 grid centered on each gap, in a light band labeled "intergenic",
   with a key line drawn from the same glyphs. Glyphs differ from the mapped-site marks: teal TSS
-  arrow (solid head = leaderless), purple bent antisense arrow, grey stem-loop for a predicted
+  arrow (solid head = leaderless), purple bent antisense arrow, gray stem-loop for a predicted
   hairpin (not a red T, which means a mapped 3' end), and a filled meter; readthrough with fewer
   than 20 molecules is not drawn rather than drawn empty.
 - Junction tooltip: one line per mark, no citations (sources on the checkboxes and in About).

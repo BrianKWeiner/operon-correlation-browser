@@ -38,7 +38,7 @@
     "#dd9f6b", "#eb9a04", "#78fbc5", "#96fd5a", "#bbdd72", "#fcbda7", "#eaa9bb", "#84d6da",
     "#ff60c7", "#b98eed", "#ddbc1a", "#8ff4e0", "#3ecb82", "#49ba4e", "#b7a0e4", "#48b68a",
   ];
-  // Operon bars alternate two greys, as in the original, so strong color stays with correlation.
+  // Operon bars alternate two grays, as in the original, so strong color stays with correlation.
   const OPERON_PALETTE = ["#4d4d4d", "#a3a3a3"];
   const RAMPS = {
     // MATLAB "jet": dark blue, blue, cyan, green, yellow, orange, red, dark red.
@@ -641,7 +641,7 @@
   // ---- Junction strip: features of the junction between same-strand neighbors -----
   // Drawn in a light band of its own, with glyphs that differ from the mapped-site marks above:
   // a teal TSS arrow (solid head = leaderless, open head = leadered), a purple antisense TSS arrow,
-  // a grey stem-loop for a predicted hairpin and a readthrough meter. Up to four glyphs sit in a
+  // a gray stem-loop for a predicted hairpin and a readthrough meter. Up to four glyphs sit in a
   // 2 x 2 grid centered on the gap between the two genes, so each belongs visibly to its junction.
   const JX_CELL = 11;              // grid cell (px)
   const JX_KEY_H = 14;             // key line under the strip
@@ -1537,7 +1537,7 @@
   }
 
 
-  // Category colors: grey is reserved for catch-all categories so it never stands for a real condition.
+  // Category colors: gray is reserved for catch-all categories so it never stands for a real condition.
   const CATEGORY_COLORS = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b",
     "#e377c2", "#17becf", "#bcbd22", "#393b79", "#e7ba52", "#637939", "#ad494a", "#6b6ecf"];
   const GREY_CATEGORY = /^(other|uncategorized|all samples)/i;
@@ -1718,7 +1718,7 @@
           fill: on ? colors[k] : "#c4c4c4", "fill-opacity": on ? (focus ? 0.9 : 0.6) : 0.45 }, pts);
         c.dataset.i = i;
       };
-      // Background first (unselected, grey when something is selected), then each category in draw order.
+      // Background first (unselected, gray when something is selected), then each category in draw order.
       const byCat = new Map();
       for (let i = 0; i < x.length; i++) if (ok(i)) {
         const k = meta.category[i];
@@ -1825,7 +1825,7 @@
         " <span class='dim'>(from stored 8-bit values)</span>") +
       li("Each point is one sample, z-scored per gene within its GEO series") +
       li("Bars: 95% interval of r; dashed line: r over all samples") +
-      li("Grey rows: fewer than 20 samples, so wide intervals") +
+      li("Gray rows: fewer than 20 samples, so wide intervals") +
       (drv ? li("<b>\u25b2/\u25bc vs rest</b>: class r higher or lower than in the other samples") +
         li("<b>*</b> q &lt; 0.05, <b>**</b> &lt; 0.01, <b>***</b> &lt; 0.001; blank: not significant; &ndash;: too few samples to test") : "") +
       "</ul>";
