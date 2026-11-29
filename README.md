@@ -195,6 +195,15 @@ ocb build config.yaml --public --output site_public
 
 `python -I check_expression_null.py` is an optional check that operon-like neighbors correlate more than chance in each compendium. `python -I package_release.py` packages the processed data and the public site for a release.
 
+Both expression builders can also make a separate, broader set without touching the shipped tables. `--strains extended` also keeps the laboratory strains CDC1551, Erdman and H37Ra; `--strains extended+bcg` also keeps *M. bovis* BCG and *M. bovis*, naming the strain in `strain_call` and mapping BCG and *M. bovis* locus tags in RNA-seq tables to Rv tags (`bovis_map.py`; about 13 MB of GenBank records, once). `--series` limits the run to listed series (`GSE1,GSE2` or `@file`), `--out-dir` writes the tables elsewhere, `--exclude-used` skips samples already used in a given samples table, and `--sample-details` adds the sample description and protocols. For example:
+
+```bash
+../../.venv/bin/python -I build_expression_rnaseq.py --strains extended+bcg --series @series.txt \
+    --out-dir extra --exclude-used data/expression_rnaseq_samples.tsv --sample-details
+```
+
+The default (`--strains h37rv`) builds the shipped compendium.
+
 ### Processed data
 
 Each [release](https://github.com/BrianKWeiner/operon-correlation-browser/releases/latest) carries the processed inputs of the tuberculosis browser, so you can rebuild it, or reuse the tables, without repeating the downloads. Data never go into the git history.

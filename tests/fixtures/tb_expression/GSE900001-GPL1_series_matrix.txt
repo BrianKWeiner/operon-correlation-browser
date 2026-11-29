@@ -1,0 +1,13 @@
+!Series_title	"Synthetic SuperSeries: microarray and RNA-seq of starvation"
+!Series_summary	"Test series."
+!Series_overall_design	"Arrays and RNA-seq."
+!Sample_title	"array rep1"	"array rep2"	"array rep3"
+!Sample_geo_accession	"GSM9000001"	"GSM9000002"	"GSM9000003"
+!Sample_type	"RNA"	"RNA"	"RNA"
+!Sample_source_name_ch1	"culture"	"culture"	"culture"
+!Sample_organism_ch1	"Mycobacterium tuberculosis"	"Mycobacterium tuberculosis"	"Mycobacterium tuberculosis"
+!Sample_characteristics_ch1	"strain: H37Rv"	"strain: H37Rv"	"strain: H37Rv"
+!Sample_platform_id	"GPL1"	"GPL1"	"GPL1"
+!series_matrix_table_begin
+"ID_REF"	"GSM9000001"	"GSM9000002"	"GSM9000003"
+!series_matrix_table_end

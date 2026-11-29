@@ -1,6 +1,8 @@
 """Build an M. tuberculosis H37Rv microarray expression compendium from NCBI GEO.
 
 Usage:  python -I build_expression.py [--refresh-search] [--max-series N]
+            [--strains {h37rv,extended,extended+bcg}] [--series GSE,...|@FILE]
+            [--out-dir DIR] [--exclude-used SAMPLES.tsv ...] [--sample-details]
 
 Inputs are downloaded into ./data/geo/ (git-ignored) and reused on later runs:
   gds_search.json             E-utilities esearch + esummary of candidate series
@@ -24,6 +26,21 @@ automatically and rejected if ambiguous); probes that map to no tag or to more
 than one are dropped; several probes for one gene are averaged. There is no
 normalization or centering, within or across series: the correlation stage does
 per-series gene centering using the samples table.
+
+Strains (--strains): h37rv, the default and the shipped compendium, keeps H37Rv and
+H37Rv-derived samples. extended also keeps the laboratory strains CDC1551, Erdman and
+H37Ra; extended+bcg also keeps M. bovis BCG and M. bovis, with strain_call naming the
+strain ('BCG Pasteur', 'BCG Danish', 'M. bovis'; '-derived' for mutants). In that mode a
+sample whose own title, source and characteristics name both an M. tuberculosis strain
+and M. bovis/BCG (a two-strain hybridization) is called 'mixed' and not used. Clinical
+isolates and other lineages or species are rejected in every mode. Arrays of BCG samples
+on M. tuberculosis platforms map through the platform's Rv tags as usual.
+
+Other options, for a separate build next to the shipped one: --series restricts the run
+to listed series (comma-separated, or @FILE with one per line); --out-dir writes the
+three tables there instead of ./data/; --exclude-used treats GSMs used in an existing
+samples table as taken (listed with reason 'already used in GSExxx'); --sample-details
+adds description, growth and treatment protocol columns to the samples table.
 
 All downloaded files are treated as untrusted data and only parsed as text.
 NCBI is queried at most 3 times per second with tool=ocb and no API key.
@@ -334,8 +351,152 @@ DERIVED = re.compile(
 H37RV_AUXOTROPH = re.compile(r"\bmc\s?(?:\^?2|\u00b2)?\s?(?:6206|6230|7000|6020|7902)\b", re.I)
 
 
-def call_strain(text: str, series_text: str) -> tuple[str, bool]:
-    """Return (call, usable). Calls: H37Rv, H37Rv-derived, other, unknown."""
+# Opt-in (--strains extended): other laboratory strains of M. tuberculosis sensu stricto.
+# M. bovis BCG, other species, clinical isolates and other lineages stay rejected.
+LAB_STRAINS = (
+    ("CDC1551", re.compile(r"CDC[\s-]?1551", re.I)),
+    ("Erdman", re.compile(r"Erdman", re.I)),
+    ("H37Ra", re.compile(r"H37\s?Ra(?![a-z])", re.I)),  # also 'H37Ra19', 'H37RaΔ...'
+)
+NOT_LAB_STRAIN = re.compile(
+    r"HN[\s-]?878|\bBCG\b|bovis|Beijing|clinical isolate|"
+    r"smegmatis|marinum|canettii|africanum|\bavium\b|\bMT103\b|GC1237|Haarlem|\bCH\b strain|"
+    r"\bW[\s-]?4\b|\bW-?Beijing|\b210 strain|lineage [1-7]\b",
+    re.I,
+)  # OTHER_STRAINS without the LAB_STRAINS alternatives
+BOVIS = re.compile(r"\bBCG\b|bovis|Calmette", re.I)
+STRAIN_MODES = ("h37rv", "extended", "extended+bcg")
+EXTENDED_MODES = ("extended", "extended+bcg")
+
+# Opt-in (--strains extended+bcg): M. bovis BCG and M. bovis as well.
+# NOT_LAB_STRAIN without the M. bovis alternatives: strains that stay rejected.
+NOT_BOVIS_OR_LAB = re.compile(
+    r"HN[\s-]?878|Beijing|clinical isolate|"
+    r"smegmatis|marinum|canettii|africanum|\bavium\b|\bMT103\b|GC1237|Haarlem|\bCH\b strain|"
+    r"\bW[\s-]?4\b|\bW-?Beijing|\b210 strain|lineage [1-7]\b",
+    re.I,
+)
+# A strain of M. tuberculosis sensu stricto named in a sample's own text.
+TB_STRAIN = re.compile(
+    r"H37\s?Rv|CDC[\s-]?1551|Erdman|H37\s?Ra(?![a-z])|\bMtb\b|\bM\.\s?tb\b|"
+    r"\bmc\s?(?:\^?2|\u00b2)?\s?(?:6206|6230|7000|6020|7902)\b|"
+    r"\bM\.\s?tuberculosis\b(?!\s+(?:var\.?|variant|subsp\.?)\s+bovis)",
+    re.I,
+)
+BCG_SUBSTRAINS = (  # (name in the strain call, pattern); synonyms share a name
+    ("Pasteur", r"Pasteur"), ("Danish", r"Danish|Denmark|Copenhagen|\bSSI\b"),
+    ("Tokyo", r"Tokyo|Japan"), ("Russia", r"Russia"), ("Moscow", r"Moscow"),
+    ("Moreau", r"Moreau"), ("Brazil", r"Brazil"), ("Glaxo", r"Glaxo"),
+    ("Connaught", r"Connaught"), ("Montreal", r"Montreal"), ("Frappier", r"Frappier"),
+    ("Phipps", r"Phipps"), ("Tice", r"Tice"), ("Sweden", r"Sweden|Gothenburg"),
+    ("Birkhaug", r"Birkhaug"), ("Prague", r"Prague"), ("Mexico", r"Mexic"),
+    ("China", r"China|Beijing"), ("Korea", r"Korea"), ("Vietnam", r"Vietnam"),
+)  # fmt: skip
+
+
+def lab_strains(text: str) -> list[str]:
+    return [name for name, rx in LAB_STRAINS if rx.search(text)]
+
+
+def bovis_name(*texts: str) -> str:
+    """'BCG <substrain>', 'BCG' or 'M. bovis', from the first text that names M. bovis.
+
+    texts are in priority order (own text, organism, other text). A substrain word
+    right after 'BCG' wins (so 'BCG Danish from Institut Pasteur' is Danish);
+    otherwise the substrain, if that text names exactly one.
+    """
+    text = next((t for t in texts if BOVIS.search(t)), "")
+    if not re.search(r"\bBCG\b|Calmette", text, re.I):
+        return "M. bovis"
+    for t in texts:
+        for name, rx in BCG_SUBSTRAINS:
+            if re.search(r"\bBCG\)?[\s_-]*(?:str\.?|strain|substrain)?[\s_-]*(?:" + rx + ")",
+                         t, re.I):  # fmt: skip
+                return f"BCG {name}"
+    for t in texts:
+        named = [name for name, rx in BCG_SUBSTRAINS if re.search(rx, t, re.I)]
+        if named:
+            return f"BCG {named[0]}" if len(named) == 1 else "BCG"
+    return "BCG"
+
+
+def call_strain_extended(text: str, series_text: str) -> tuple[str, bool] | None:
+    """Extended-mode call, or None to fall back to the H37Rv-only rules.
+
+    A sample naming CDC1551, Erdman or H37Ra (and no non-laboratory strain) is
+    usable and called by the strain(s) it names, with '-derived' for mutants.
+    A sample naming M. bovis or BCG is called 'other (M. bovis BCG)'.
+    """
+    if BOVIS.search(text):
+        return "other (M. bovis BCG)", False
+    lab = lab_strains(text)
+    if lab:
+        if NOT_LAB_STRAIN.search(text):
+            return None
+        names = lab + (["H37Rv"] if H37RV.search(text) else [])
+        return "+".join(names) + ("-derived" if DERIVED.search(text) else ""), True
+    if OTHER_STRAINS.search(text) or H37RV.search(text) or H37RV_AUXOTROPH.search(text):
+        return None
+    if BOVIS.search(series_text) and not H37RV.search(series_text):
+        return "other (M. bovis BCG, series description)", False
+    s_lab = lab_strains(series_text)
+    if s_lab and not NOT_LAB_STRAIN.search(series_text) and not H37RV.search(series_text):
+        return "+".join(s_lab) + " (series description)", True
+    return None
+
+
+def call_strain_bcg(text: str, series_text: str, own: str | None,
+                    organism: str) -> tuple[str, bool] | None:  # fmt: skip
+    """extended+bcg call for samples of M. bovis or BCG, or None for the extended rules.
+
+    own is the sample's title, source and characteristics (text without organism and
+    description). The strain is decided on own first, then on the organism field:
+    a sample whose own text names both an M. tuberculosis strain and M. bovis/BCG
+    (a two-strain hybridization such as 'H37Rv vs BCG') is 'mixed' and not used.
+    A sample whose own text names only an M. tuberculosis strain is called by the
+    extended rules on its own text and organism, so that a description mentioning
+    BCG elsewhere in the study does not reject it.
+    """
+    own = text if own is None else own
+    b_own, t_own = bool(BOVIS.search(own)), bool(TB_STRAIN.search(own))
+    if b_own and t_own:
+        return "mixed (M. tuberculosis and M. bovis)", False
+    if NOT_BOVIS_OR_LAB.search(own):
+        return ("other", False) if BOVIS.search(text) else None
+    if t_own:
+        if BOVIS.search(text) and not NOT_BOVIS_OR_LAB.search(text):
+            return call_strain(own + "; " + organism, series_text, "extended")
+        return None
+    if b_own or BOVIS.search(organism) or (BOVIS.search(text) and not TB_STRAIN.search(text)):
+        call = bovis_name(own, organism, text)
+        return call + ("-derived" if DERIVED.search(own) else ""), True
+    if BOVIS.search(text):  # the description names both M. bovis and M. tuberculosis
+        return "unclear (M. tuberculosis and M. bovis named)", False
+    if H37RV_AUXOTROPH.search(text) or OTHER_STRAINS.search(text) or H37RV.search(text):
+        return None
+    if (BOVIS.search(series_text) and not TB_STRAIN.search(series_text)
+            and not NOT_BOVIS_OR_LAB.search(series_text)):  # fmt: skip
+        return bovis_name(series_text) + " (series description)", True
+    return None
+
+
+def call_strain(text: str, series_text: str, strains: str = "h37rv", *,
+                own: str | None = None, organism: str = "") -> tuple[str, bool]:  # fmt: skip
+    """Return (call, usable). Calls: H37Rv, H37Rv-derived, other, unknown.
+
+    With strains='extended', samples of CDC1551, Erdman and H37Ra are usable too
+    (see call_strain_extended); with 'extended+bcg', also M. bovis BCG and M. bovis
+    (see call_strain_bcg, which uses own and organism when given). The default
+    'h37rv' accepts H37Rv only.
+    """
+    if strains == "extended+bcg":
+        hit = call_strain_bcg(text, series_text, own, organism)
+        if hit is not None:
+            return hit
+    if strains in EXTENDED_MODES:
+        hit = call_strain_extended(text, series_text)
+        if hit is not None:
+            return hit
     other = bool(OTHER_STRAINS.search(text))
     rv = bool(H37RV.search(text))
     if other:
@@ -469,11 +630,59 @@ def clean(s: str) -> str:
     return re.sub(r"[\t\r\n]+", " ", s).strip()
 
 
+def joined_fields(meta: dict, n: int, prefix: str | tuple[str, ...]) -> list[str]:
+    """All values of header rows starting with prefix, per sample, joined by ' | '."""
+    texts = [[] for _ in range(n)]
+    for k in sorted(k for k in meta if k.startswith(prefix)):
+        for row in meta[k]:
+            for i in range(n):
+                if i < len(row) and row[i]:
+                    texts[i].append(row[i])
+    return [" | ".join(t) for t in texts]
+
+
+def series_list(spec: str) -> set[str]:
+    """GSE accessions from 'GSE1,GSE2' or '@file' (one per line, '#' comments)."""
+    if spec.startswith("@"):
+        spec = " ".join(ln.split("#")[0] for ln in Path(spec[1:]).read_text().splitlines())
+    return set(re.findall(r"GSE\d+", spec))
+
+
+def missing_series(wanted: set[str], found: list[str], what: str) -> None:
+    """Warn about requested series that the cached GEO search does not list."""
+    if gone := sorted(wanted - set(found), key=lambda g: int(g[3:])):
+        print(f"not in the {what} search (ignored): {', '.join(gone)}", file=sys.stderr)
+
+
+def used_samples(paths: list[str]) -> dict[str, str]:
+    """GSM -> GSE for samples marked used in existing samples tables."""
+    out: dict[str, str] = {}
+    for p in paths:
+        t = pd.read_csv(p, sep="\t", dtype=str, keep_default_na=False)
+        used = t[t["used"] == "yes"]
+        for g, gse in zip(used["gsm"], used["gse"], strict=True):
+            out.setdefault(g, gse)
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--refresh-search", action="store_true", help="re-run the GEO search")
     ap.add_argument("--max-series", type=int, default=0, help="debug: stop after N series")
+    ap.add_argument("--strains", choices=STRAIN_MODES, default="h37rv",
+                    help="h37rv (default): H37Rv and derived strains only; extended: also "
+                    "CDC1551, Erdman and H37Ra; extended+bcg: also M. bovis BCG and M. bovis")
+    ap.add_argument("--series", default="",
+                    help="only these series: 'GSE1,GSE2' or '@file' with one per line")
+    ap.add_argument("--out-dir", type=Path, default=DATA,
+                    help="output directory (default ./data)")
+    ap.add_argument("--exclude-used", action="append", default=[], metavar="SAMPLES_TSV",
+                    help="treat GSMs used in this samples table as already taken (repeatable)")
+    ap.add_argument("--sample-details", action="store_true",
+                    help="add description, growth and treatment protocol columns "
+                    "to the samples table")
     args = ap.parse_args()
+    out_dir = args.out_dir
 
     ref = load_reference()
     search = search_series(args.refresh_search)
@@ -483,6 +692,12 @@ def main() -> int:
     # Subseries before SuperSeries (smaller first), so a GSM shared by both is
     # credited to the more homogeneous subseries; ties by accession number.
     summaries.sort(key=lambda r: (int(r.get("n_samples", 0)), int(r["accession"][3:])))
+    if args.series:
+        wanted = series_list(args.series)
+        summaries = [r for r in summaries if r["accession"] in wanted]
+        print(f"restricted to {len(summaries)} of {len(wanted)} requested series",
+              file=sys.stderr)
+        missing_series(wanted, [r["accession"] for r in summaries], "microarray")
     if args.max_series:
         summaries = summaries[: args.max_series]
 
@@ -521,7 +736,8 @@ def main() -> int:
 
     series_rows, sample_rows = [], []
     columns: dict[str, pd.Series] = {}
-    seen_gsm: dict[str, str] = {}
+    excluded = used_samples(args.exclude_used)
+    seen_gsm: dict[str, str] = dict(excluded)
 
     for k, summ in enumerate(summaries, 1):
         gse = summ["accession"]
@@ -643,11 +859,24 @@ def main() -> int:
             texts = sample_texts(meta, n)
             stexts = strain_fields(meta, n)
             descs = [value_desc.get(g, "") for g in gsms]
+            owns = joined_fields(meta, n, ("Sample_title", "Sample_source_name",
+                                           "Sample_characteristics"))  # fmt: skip
+            orgs = joined_fields(meta, n, "Sample_organism")
+            if args.sample_details:
+                details = {
+                    key: joined_fields(meta, n, prefix)
+                    for key, prefix in (
+                        ("description", "Sample_description"),
+                        ("growth_protocol", "Sample_growth_protocol"),
+                        ("treatment_protocol", "Sample_treatment_protocol"),
+                    )
+                }
 
             # Strain and duplicate filtering, per sample.
             keep, info_rows, dups = [], {}, []
             for i, g in enumerate(gsms):
-                strain, usable = call_strain(texts[i], series_text)
+                strain, usable = call_strain(texts[i], series_text, args.strains,
+                                             own=owns[i], organism=orgs[i])  # fmt: skip
                 ct = (
                     "dual"
                     if chan[i].strip() == "2"
@@ -668,11 +897,20 @@ def main() -> int:
                     "used": "no",
                     "reason": "",
                 }
+                if args.sample_details:
+                    for key, vals in details.items():
+                        r[key] = clean(vals[i])[:1000]
                 if g in seen_gsm:
                     dups.append(g)
+                    if g in excluded:  # listed, unlike duplicates within this run
+                        r["reason"] = f"already used in {excluded[g]}"
+                        sample_rows.append(r)
                     continue
                 if not usable:
-                    r["reason"] = "strain is not H37Rv"
+                    r["reason"] = (
+                        "strain is not H37Rv" if args.strains == "h37rv"
+                        else f"strain is not accepted ({strain})"
+                    )
                 elif g not in df.columns:
                     r["reason"] = "no column in series matrix"
                 else:
@@ -753,7 +991,7 @@ def main() -> int:
             )
 
     # ------------------------------------------------------------- write out
-    DATA.mkdir(exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
     if columns:
         mat = pd.DataFrame(columns)
     else:
@@ -770,7 +1008,7 @@ def main() -> int:
     mat.index = [gene_name(k) for k in mat.index]
     mat.index.name = "gene"
     mat.to_csv(
-        DATA / "expression_microarray.tsv.gz",
+        out_dir / "expression_microarray.tsv.gz",
         sep="\t",
         float_format="%.4g",
         na_rep="",
@@ -790,8 +1028,10 @@ def main() -> int:
         "used",
         "reason",
     ]
+    if args.sample_details:
+        smp_cols += ["description", "growth_protocol", "treatment_protocol"]
     pd.DataFrame(sample_rows, columns=smp_cols + ["transform"])[smp_cols].to_csv(
-        DATA / "expression_microarray_samples.tsv", sep="\t", index=False
+        out_dir / "expression_microarray_samples.tsv", sep="\t", index=False
     )
     ser_cols = [
         "gse",
@@ -809,7 +1049,7 @@ def main() -> int:
         "reason",
     ]
     pd.DataFrame(series_rows, columns=ser_cols).to_csv(
-        DATA / "expression_microarray_series.tsv", sep="\t", index=False
+        out_dir / "expression_microarray_series.tsv", sep="\t", index=False
     )
 
     used = [r for r in series_rows if r["status"] == "used"]

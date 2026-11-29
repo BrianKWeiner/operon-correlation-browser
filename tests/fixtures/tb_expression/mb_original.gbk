@@ -1,0 +1,30 @@
+LOCUS       TESTMB                   120 bp    DNA     circular BCT 01-JAN-2026
+DEFINITION  Synthetic M. bovis record in the style of the original annotation.
+ACCESSION   TESTMB
+VERSION     TESTMB.1
+KEYWORDS    .
+SOURCE      synthetic test record
+  ORGANISM  synthetic test record
+            Bacteria.
+FEATURES             Location/Qualifiers
+     source          1..120
+                     /organism="synthetic test record"
+     gene            1..10
+                     /locus_tag="BQ2027_MB0005"
+     CDS             1..10
+                     /locus_tag="BQ2027_MB0005"
+                     /note="Mb0005, -, len: 10 aa. Equivalent to Rv0005, len: 10 aa, from Mycobacterium tuberculosis strain H37Rv; similar to Rv1417"
+     gene            11..20
+                     /locus_tag="BQ2027_MB0006C"
+     CDS             11..20
+                     /locus_tag="BQ2027_MB0006C"
+                     /note="Mb0006c, -, len: 30 aa. Equivalent to Rv0006c and Rv0007, len: 12 aa and 18 aa, from Mycobacterium tuberculosis strain H37Rv"
+     gene            21..30
+                     /locus_tag="BQ2027_MB0008"
+     CDS             21..30
+                     /locus_tag="BQ2027_MB0008"
+                     /note="Mb0008, -, len: 9 aa. Equivalent to 5' end of Rv0008c, len: 20 aa, from Mycobacterium tuberculosis strain H37Rv"
+ORIGIN
+        1 acgtacgtac gtacgtacgt acgtacgtac gtacgtacgt acgtacgtac gtacgtacgt
+       61 acgtacgtac gtacgtacgt acgtacgtac gtacgtacgt acgtacgtac gtacgtacgt
+//

@@ -1,0 +1,11 @@
+replicon	id	name	product	start	end	strand	type	pseudo	aliases
+NC_000962.3	Rv0001	dnaA	protein	1	900	+	CDS	0	dnaA
+NC_000962.3	Rv0002	dnaN	protein	1001	1900	+	CDS	0	dnaN
+NC_000962.3	Rv0003	recF	protein	2001	2900	+	CDS	0	recF
+NC_000962.3	Rv0004	dnaQ	protein	3001	3900	+	CDS	0	dnaQ
+NC_000962.3	Rv0005	gyrB	protein	4001	4900	+	CDS	0	gyrB
+NC_000962.3	Rv0006	gyrA	protein	5001	5900	+	CDS	0	gyrA
+NC_000962.3	Rv0007		protein	6001	6900	+	CDS	0	
+NC_000962.3	Rv0008c		protein	7001	7900	+	CDS	0	
+NC_000962.3	Rv0009	ppiA	protein	8001	8900	+	CDS	0	ppiA
+NC_000962.3	Rv1417		protein	9001	9900	+	CDS	0	

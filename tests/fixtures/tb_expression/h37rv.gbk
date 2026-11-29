@@ -1,0 +1,33 @@
+LOCUS       TESTH37RV                120 bp    DNA     circular BCT 01-JAN-2026
+DEFINITION  Synthetic H37Rv record with protein accessions and translations.
+ACCESSION   TESTH37RV
+VERSION     TESTH37RV.1
+KEYWORDS    .
+SOURCE      synthetic test record
+  ORGANISM  synthetic test record
+            Bacteria.
+FEATURES             Location/Qualifiers
+     source          1..120
+                     /organism="synthetic test record"
+     gene            1..10
+                     /locus_tag="Rv0002"
+     CDS             1..10
+                     /locus_tag="Rv0002"
+                     /protein_id="NP_000002.1"
+                     /translation="MKKKK"
+     gene            11..20
+                     /locus_tag="Rv0003"
+     CDS             11..20
+                     /locus_tag="Rv0003"
+                     /protein_id="NP_000003.1"
+                     /translation="MPPPP"
+     gene            21..30
+                     /locus_tag="Rv0009"
+     CDS             21..30
+                     /locus_tag="Rv0009"
+                     /protein_id="NP_000009.1"
+                     /translation="MTTTA"
+ORIGIN
+        1 acgtacgtac gtacgtacgt acgtacgtac gtacgtacgt acgtacgtac gtacgtacgt
+       61 acgtacgtac gtacgtacgt acgtacgtac gtacgtacgt acgtacgtac gtacgtacgt
+//

@@ -1,0 +1,52 @@
+LOCUS       TESTBCGRS                120 bp    DNA     circular BCT 01-JAN-2026
+DEFINITION  Synthetic BCG record in the style of a RefSeq reannotation.
+ACCESSION   TESTBCGRS
+VERSION     TESTBCGRS.1
+KEYWORDS    .
+SOURCE      synthetic test record
+  ORGANISM  synthetic test record
+            Bacteria.
+FEATURES             Location/Qualifiers
+     source          1..120
+                     /organism="synthetic test record"
+     gene            1..10
+                     /locus_tag="BCG_RS00005"
+                     /old_locus_tag="BCG_0001"
+     CDS             1..10
+                     /locus_tag="BCG_RS00005"
+                     /old_locus_tag="BCG_0001"
+                     /inference="COORDINATES: similar to AA sequence:RefSeq:NP_000009.1"
+                     /translation="MTTTT"
+     gene            11..20
+                     /locus_tag="BCG_RS00010"
+                     /old_locus_tag="BCG_0002c"
+     CDS             11..20
+                     /locus_tag="BCG_RS00010"
+                     /old_locus_tag="BCG_0002c"
+                     /translation="MKKKK"
+     gene            21..30
+                     /locus_tag="BCG_RS00015"
+                     /old_locus_tag="BCG_0003"
+     CDS             21..30
+                     /locus_tag="BCG_RS00015"
+                     /old_locus_tag="BCG_0003"
+                     /inference="COORDINATES: similar to AA sequence:RefSeq:NP_000003.1"
+                     /translation="MQQQQ"
+     gene            31..40
+                     /gene="dnaQ"
+                     /locus_tag="BCG_RS00020"
+                     /old_locus_tag="BCG_0004"
+     CDS             31..40
+                     /gene="dnaQ"
+                     /locus_tag="BCG_RS00020"
+                     /old_locus_tag="BCG_0004"
+                     /translation="MRRRR"
+     gene            41..50
+                     /locus_tag="BCG_RS00025"
+     CDS             41..50
+                     /locus_tag="BCG_RS00025"
+                     /translation="MSSSS"
+ORIGIN
+        1 acgtacgtac gtacgtacgt acgtacgtac gtacgtacgt acgtacgtac gtacgtacgt
+       61 acgtacgtac gtacgtacgt acgtacgtac gtacgtacgt acgtacgtac gtacgtacgt
+//

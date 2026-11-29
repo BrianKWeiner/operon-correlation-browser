@@ -1,0 +1,25 @@
+LOCUS       TESTBCGORIG              120 bp    DNA     circular BCT 01-JAN-2026
+DEFINITION  Synthetic BCG record in the style of the original annotation.
+ACCESSION   TESTBCGORIG
+VERSION     TESTBCGORIG.1
+KEYWORDS    .
+SOURCE      synthetic test record
+  ORGANISM  synthetic test record
+            Bacteria.
+FEATURES             Location/Qualifiers
+     source          1..120
+                     /organism="synthetic test record"
+     gene            1..10
+                     /locus_tag="BCG_0001"
+     CDS             1..10
+                     /locus_tag="BCG_0001"
+                     /note="Differs from Rv0001 by 1aa, R156N, and from Mb0001 by 1aa, V353I"
+     gene            11..20
+                     /locus_tag="BCG_0005"
+     CDS             11..20
+                     /locus_tag="BCG_0005"
+                     /note="Differs from Mb0005 by 1aa, S16L"
+ORIGIN
+        1 acgtacgtac gtacgtacgt acgtacgtac gtacgtacgt acgtacgtac gtacgtacgt
+       61 acgtacgtac gtacgtacgt acgtacgtac gtacgtacgt acgtacgtac gtacgtacgt
+//

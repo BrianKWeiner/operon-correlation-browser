@@ -1,6 +1,11 @@
 """Build an M. tuberculosis H37Rv RNA-seq expression compendium from processed GEO tables.
 
 Usage:  python -I build_expression_rnaseq.py [--fetch-only | --build-only] [--limit N]
+            [--strains {h37rv,extended,extended+bcg}] [--series GSE,...|@FILE]
+            [--out-dir DIR] [--exclude-used SAMPLES.tsv ...] [--sample-details]
+
+The options mean the same as in build_expression.py (see there). With --series or
+--out-dir the combined dataset is not rewritten.
 
 Stage 1 (fetch) finds every GEO series of M. tuberculosis "expression profiling by high
 throughput sequencing" (E-utilities, cached in data/geo_rnaseq/gds_search.json). For each
@@ -31,12 +36,15 @@ transform. Library size is the sum over the table's rows that map to reference R
 (protein-coding; rRNA, tRNA, ncRNA and host rows are excluded). Nothing is normalized or
 centered across samples; the correlation stage z-scores each gene within each series.
 
-Samples: H37Rv and H37Rv-derived strains only (strain call from build_expression.py).
-A sample whose own text names no strain is used only if the series text and protocols
-name H37Rv and no other strain, it is not clinical material, and any strain value it
-gives describes a mutant or construct. Host-only samples and non-abundance libraries
-(5'-end/TSS mapping, ChIP, ribosome footprints) are skipped. A GSM in several series is
-credited to the smallest one (subseries before SuperSeries).
+Samples: H37Rv and H37Rv-derived strains only (strain call from build_expression.py;
+--strains extended or extended+bcg widens this as described there). A sample whose own
+text names no strain is used only if the series text and protocols name H37Rv and no
+other strain, it is not clinical material, and any strain value it gives describes a
+mutant or construct. Host-only samples and non-abundance libraries (5'-end/TSS mapping,
+ChIP, ribosome footprints) are skipped. Array samples of a SuperSeries (no sequencing
+library) are labeled 'array sample (not RNA-seq)' and do not count toward the reason
+given for a rejected series. A GSM in several series is credited to the smallest one
+(subseries before SuperSeries).
 
 Table columns are tied to GSM ids, in this order, by: a GSM accession in the header; an
 exact sample label (title, description, characteristics, supplementary file name); the
@@ -53,7 +61,11 @@ mixes scales.
 Gene identifiers are matched to work/mtb.genes.tsv: Rv tags (any case, trailing 'c'
 optional, RVBD_ prefix), RefSeq RVBD_RS tags (via the NCBI feature table, downloaded
 only if a table uses them) and unique gene names from the aliases column; MT (CDC1551)
-and custom ids are not mapped. Transposed tables (samples as rows) are read too.
+and custom ids are not mapped. With --strains extended+bcg, M. bovis BCG Pasteur and
+AF2122/97 locus tags (BCG_xxxx, BCG_RSxxxxx, Mbxxxx, BQ2027_MBxxxx, BQ2027_RSxxxxx) are
+mapped as well, through a map built by bovis_map.py from four GenBank records that are
+downloaded into data/annotation/bovis/ the first time a table uses such ids.
+Transposed tables (samples as rows) are read too.
 
 Finally the combined dataset (data/expression_combined*.tsv*) is written: the microarray
 and RNA-seq matrices side by side, with concatenated sample and category tables.
@@ -85,7 +97,34 @@ import pandas as pd
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))  # -I drops the script directory; our own modules only
 
-from build_expression import DERIVED, H37RV, OTHER_STRAINS, call_strain, tag_key, tags_in  # noqa: E402
+from build_expression import (  # noqa: E402
+    BOVIS,
+    DERIVED,
+    EXTENDED_MODES,
+    H37RV,
+    NOT_BOVIS_OR_LAB,
+    NOT_LAB_STRAIN,
+    OTHER_STRAINS,
+    STRAIN_MODES,
+    TB_STRAIN,
+    bovis_name,
+    call_strain,
+    lab_strains,
+    missing_series,
+    series_list,
+    tag_key,
+    tags_in,
+    used_samples,
+)  # fmt: skip
+from bovis_map import (  # noqa: E402
+    RECORDS as BOVIS_RECORDS,
+    build_map,
+    coverage,
+    ensure_records,
+    find_bovis_id,
+    h37rv_evidence,
+    parse_loci,
+)  # fmt: skip
 from categorize_samples import GENERIC, OTHER, classify  # noqa: E402
 
 DATA = HERE / "data"
@@ -108,6 +147,8 @@ MIN_INTERVAL = 0.34  # seconds between request starts: <= 3 per second
 USER_AGENT = "ocb"
 MIN_GENES = 1000  # a usable sample column has values for at least this many Rv genes
 MIN_READS = 1e5  # a count column with fewer assigned reads is dropped
+# Run options set by main(); the defaults reproduce the shipped compendium.
+OPTS = {"strains": "h37rv", "series": None, "exclude_used": {}, "sample_details": False}
 
 TABULAR = re.compile(r"\.(txt|tsv|csv|tab|xlsx|xls|tabular|counts?|rpkm|fpkm|tpm|diff)(\.gz)?$", re.I)
 NOT_GENE_LEVEL = re.compile(
@@ -380,6 +421,7 @@ def series_metadata(gse: str) -> tuple[dict[str, str], list[dict]]:
                 "growth": get("Sample_growth_protocol"),
                 "molecule": get("Sample_molecule"),
                 "library_strategy": get("Sample_library_strategy"),
+                "type": get("Sample_type"),
                 "relation": get("Sample_relation"),
                 "suppl": get("Sample_supplementary_file"),
                 "data_processing": get("Sample_data_processing"),
@@ -394,6 +436,19 @@ NOT_EXPRESSION = re.compile(
 
 
 CLINICAL = re.compile(r"clinical|patient|sputum|isolate|lineage|human lung|tissue source", re.I)
+# Samples of a SuperSeries that have no sequencing library (Sample_type RNA, no library
+# strategy) are microarray hybridizations: labeled, and left out of the majority reason.
+ARRAY_SAMPLE = "array sample (not RNA-seq)"
+
+
+def is_array_sample(s: dict) -> bool:
+    return not s.get("library_strategy") and s.get("type", "").upper() not in ("", "SRA")
+
+
+def majority_reason(reasons: list[str], default: str) -> str:
+    """Most common reason, not counting array samples; default when nothing else is left."""
+    c = Counter(r for r in reasons if r != ARRAY_SAMPLE)
+    return c.most_common(1)[0][0] if c else default
 
 
 def resolve_unknown(samples: list[dict], series: dict, stext: str) -> None:
@@ -402,15 +457,28 @@ def resolve_unknown(samples: list[dict], series: dict, stext: str) -> None:
     Such a sample is used only when the series text and protocols name H37Rv (or an
     H37Rv auxotroph) and no other strain, the sample is not clinical material, and,
     any strain value it does give describes a mutant, clone or construct rather than
-    another strain (e.g. 'H112', a clinical isolate).
+    another strain (e.g. 'H112', a clinical isolate). With --strains extended, series
+    text naming CDC1551, Erdman or H37Ra (and no non-laboratory strain) counts as well;
+    with extended+bcg, so does series text naming M. bovis or BCG and no strain of
+    M. tuberculosis (the call then names the BCG strain, e.g. 'BCG Pasteur').
     """
     ext = " ".join([stext, series.get("Series_overall_design", "")] +
                    [x["growth"] + " " + x["treatment"] + " " + x["data_processing"]
                     for x in samples[:50]])  # fmt: skip
     names_rv = bool(H37RV.search(ext)) or "6206" in ext or "6230" in ext
     names_other = bool(OTHER_STRAINS.search(ext))
+    accepted = "H37Rv"
+    extended = OPTS["strains"] in EXTENDED_MODES
+    if extended and (lab := lab_strains(ext)) and not NOT_LAB_STRAIN.search(ext):
+        names_other = False
+        accepted = " or ".join((["H37Rv"] if names_rv else []) + lab)
+        names_rv = True
+    elif (OPTS["strains"] == "extended+bcg" and BOVIS.search(ext) and not TB_STRAIN.search(ext)
+          and not NOT_BOVIS_OR_LAB.search(ext)):  # fmt: skip
+        names_other, names_rv, accepted = False, True, bovis_name(ext)
     for x in samples:
-        if x["strain_call"] not in ("unknown", "H37Rv (series description)"):
+        lab_call = extended and x["strain_ok"] and x["strain_call"].endswith("(series description)")
+        if x["strain_call"] not in ("unknown", "H37Rv (series description)") and not lab_call:
             continue
         own = " | ".join([x["title"], x["source"], x["characteristics"]])
         m = re.search(r"strain[^:|]*:\s*([^|]+)", x["characteristics"], re.I)
@@ -423,12 +491,13 @@ def resolve_unknown(samples: list[dict], series: dict, stext: str) -> None:
                 r"mutant|strain$|6206|6230|7000|6020|7902", m.group(1).strip(), re.I):
             x["strain_call"], x["strain_ok"] = f"other ({m.group(1).strip()[:30]})", False
         else:
-            x["strain_call"], x["strain_ok"] = "H37Rv (series protocols)", True
+            x["strain_call"], x["strain_ok"] = f"{accepted} (series protocols)", True
 
 
 def strain_of(s: dict, series_text: str) -> tuple[str, bool]:
     text = " | ".join([s["title"], s["organism"], s["source"], s["characteristics"]])
-    return call_strain(text, series_text)
+    own = " | ".join([s["title"], s["source"], s["characteristics"]])
+    return call_strain(text, series_text, OPTS["strains"], own=own, organism=s["organism"])
 
 
 def is_eligible_series(gse: str, rec: dict) -> tuple[bool, str, list[dict], dict]:
@@ -443,14 +512,19 @@ def is_eligible_series(gse: str, rec: dict) -> tuple[bool, str, list[dict], dict
         if NOT_EXPRESSION.search(" | ".join([s["title"], s["description"], s["library_strategy"],
                                              s["characteristics"]])):  # fmt: skip
             s["strain_call"], s["strain_ok"] = "not an expression library", False
-        if "mycobacterium tuberculosis" not in s["organism"].lower():
+        org = s["organism"].lower()
+        if "mycobacterium tuberculosis" not in org and not (
+                OPTS["strains"] == "extended+bcg" and "mycobacterium bovis" in org):
             s["strain_call"], s["strain_ok"] = "host only", False
+        if is_array_sample(s):
+            s["strain_call"], s["strain_ok"] = ARRAY_SAMPLE, False
     resolve_unknown(samples, series, stext)
     if gse in SERIES_EXCLUDE:
         return False, SERIES_EXCLUDE[gse], samples, series
     if not any(s["strain_ok"] for s in samples):
-        why = Counter(s["strain_call"] for s in samples).most_common(1)[0][0]
-        return False, f"no H37Rv sample (strain: {why})", samples, series
+        why = majority_reason([s["strain_call"] for s in samples], ARRAY_SAMPLE)
+        what = "H37Rv" if OPTS["strains"] == "h37rv" else "accepted"
+        return False, f"no {what} sample (strain: {why})", samples, series
     return True, "", samples, series
 
 
@@ -459,6 +533,8 @@ def is_eligible_series(gse: str, rec: dict) -> tuple[bool, str, list[dict], dict
 RS_RE = re.compile(r"(?<![A-Za-z0-9])RVBD_RS(\d{5})(?![0-9])", re.I)
 RVBD_RE = re.compile(r"(?<![A-Za-z0-9])RVBD_?(\d{4})([A-Za-z]{0,2})(?![A-Za-z0-9])", re.I)
 FEATURE_TABLE = DATA / "geo_rnaseq" / "GCF_000195955.2_feature_table.txt.gz"
+BOVIS_CACHE = DATA / "annotation" / "bovis"  # BCG and M. bovis GenBank records (bovis_map.py)
+H37RV_GENBANK = DATA / "NC_000962.3.gbk.gz"  # from fetch_data.py
 FEATURE_URL = ("https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/195/955/GCF_000195955.2_ASM19595v2/"
                "GCF_000195955.2_ASM19595v2_feature_table.txt.gz")  # fmt: skip
 
@@ -488,6 +564,7 @@ class GeneMapper:
                     names.setdefault(a.lower(), set()).add(gid)
         self.names = {a: next(iter(g)) for a, g in names.items() if len(g) == 1}
         self.rs: dict[str, str] = {}
+        self.bovis: dict[str, str] | None = None
         self.cache: dict[str, str | None] = {}
         self.used_kinds: Counter = Counter()
 
@@ -506,6 +583,20 @@ class GeneMapper:
                         t = tags_in(m.group(1))
                         if len(t) == 1 and (gid := self.key.get(t.pop())):
                             self.rs[rs.upper()] = gid
+
+    def load_bovis(self) -> None:
+        """BCG and M. bovis locus tags -> Rv tags (bovis_map.py); built on first use."""
+        if self.bovis is not None:
+            return
+        paths = ensure_records(BOVIS_CACHE, lambda url: http_get(url))
+        ref = h37rv_evidence(H37RV_GENBANK, self.tag, self.names)
+        self.bovis, rows = build_map(parse_loci(paths), self.tag, ref)
+        with open(BOVIS_CACHE / "bovis_rv_map.tsv", "w", newline="") as fh:
+            w = csv.writer(fh, delimiter="\t", lineterminator="\n")
+            w.writerow(["tags", "rv", "evidence"])
+            w.writerows([r["tags"], r["rv"], r["evidence"]] for r in rows)
+        print("BCG/M. bovis -> Rv map from " + ", ".join(a for a, _ in BOVIS_RECORDS) + ":\n"
+              + coverage(rows, len(self.ids)), file=sys.stderr)
 
     def tag(self, raw: str) -> str | None:
         t = tags_in(raw)
@@ -530,6 +621,9 @@ class GeneMapper:
         if out is None and (m := RS_RE.search(raw)):
             self.load_rs()
             out, kind = self.rs.get(f"RVBD_RS{m.group(1)}"), "RS"
+        if out is None and OPTS["strains"] == "extended+bcg" and (k := find_bovis_id(raw)):
+            self.load_bovis()
+            out, kind = self.bovis.get(k), "bovis"
         if out is None:
             bare = re.sub(r"^(gene|cds|rna|transcript)[-:]", "", raw, flags=re.I)
             out, kind = self.names.get(bare.lower()), "name"
@@ -1031,7 +1125,9 @@ def build() -> None:
                   key=lambda r: (int(r.get("n_samples") or 0), int(r["accession"][3:])))  # fmt: skip
     series_rows, sample_rows, cat_rows = [], [], []
     columns: dict[str, pd.Series] = {}
-    owner: dict[str, str] = {}
+    owner: dict[str, str] = dict(OPTS["exclude_used"])
+    if OPTS["series"] is not None:
+        recs = [r for r in recs if r["accession"] in OPTS["series"]]
     for rec in recs:
         gse = rec["accession"]
         row = {"gse": gse, "status": "rejected", "n_samples": rec.get("n_samples", ""),
@@ -1062,7 +1158,9 @@ def build() -> None:
                              "tables hold no per-sample expression columns (DE results, "
                              "ratios or unmatched columns)")  # fmt: skip
             for s in samples:
-                sample_rows.append(sample_row(s, gse, "", 0, "no", row["reason"]))
+                sample_rows.append(sample_row(s, gse, "", 0, "no", ARRAY_SAMPLE
+                                              if s["strain_call"] == ARRAY_SAMPLE
+                                              else row["reason"]))  # fmt: skip
             continue
         # one value type per series, so that z-scoring never mixes scales
         vt = max(cands, key=lambda t: (sum(base[g].get("strain_ok", False) for g in cands[t]),
@@ -1073,6 +1171,9 @@ def build() -> None:
         used = 0
         for s in samples:
             gsm = s["gsm"]
+            if s["strain_call"] == ARRAY_SAMPLE:
+                sample_rows.append(sample_row(s, gse, "", 0, "no", ARRAY_SAMPLE))
+                continue
             if not s["strain_ok"]:
                 sample_rows.append(sample_row(s, gse, "", 0, "no", f"strain: {s['strain_call']}"))
                 continue
@@ -1114,18 +1215,22 @@ def build() -> None:
         if used:
             row["status"] = "used"
         else:
-            row["reason"] = Counter(r["reason"] for r in sample_rows
-                                    if r["gse"] == gse).most_common(1)[0][0]  # fmt: skip
+            row["reason"] = majority_reason([r["reason"] for r in sample_rows if r["gse"] == gse],
+                                            "no RNA-seq samples")  # fmt: skip
     write_outputs(columns, mapper, series_rows, sample_rows, cat_rows)
 
 
 def sample_row(s: dict, gse: str, vt: str, n: int, used: str, reason: str,
                hit: tuple | None = None) -> dict:  # fmt: skip
-    return {"gsm": s["gsm"], "gse": gse, "gpl": s["gpl"], "value_type": vt, "n_genes": n,
-            "strain_call": s.get("strain_call", ""), "title": clean(s["title"])[:150],
-            "used": used, "reason": reason,
-            "column": clean(hit[4])[:80] if hit else "", "match": hit[3] if hit else "",
-            "file": hit[2] if hit else ""}  # fmt: skip
+    row = {"gsm": s["gsm"], "gse": gse, "gpl": s["gpl"], "value_type": vt, "n_genes": n,
+           "strain_call": s.get("strain_call", ""), "title": clean(s["title"])[:150],
+           "used": used, "reason": reason,
+           "column": clean(hit[4])[:80] if hit else "", "match": hit[3] if hit else "",
+           "file": hit[2] if hit else ""}  # fmt: skip
+    if OPTS["sample_details"]:
+        for k in ("source", "characteristics", "description", "growth", "treatment"):
+            row[k] = clean(s.get(k, ""))[:1000]
+    return row
 
 
 def write_outputs(columns, mapper, series_rows, sample_rows, cat_rows) -> None:
@@ -1134,7 +1239,7 @@ def write_outputs(columns, mapper, series_rows, sample_rows, cat_rows) -> None:
     mat = mat.loc[sorted(mat.index, key=order.get)]
     mat.index.name = "gene"
     mat = mat.dropna(how="all")
-    with gzip.open(OUT_MATRIX, "wt", compresslevel=6) as fh:
+    with io.TextIOWrapper(gzip.GzipFile(OUT_MATRIX, "wb", compresslevel=6, mtime=0)) as fh:
         mat.to_csv(fh, sep="\t", float_format="%.4g", na_rep="")
     pd.DataFrame(sample_rows).to_csv(OUT_SAMPLES, sep="\t", index=False)
     pd.DataFrame(series_rows).to_csv(OUT_SERIES, sep="\t", index=False)
@@ -1174,7 +1279,8 @@ def build_combined() -> None:
     r_s.insert(3, "platform", "rnaseq")
     mat = pd.concat([arr, rna], axis=1)
     mat.index.name = "gene"
-    with gzip.open(DATA / "expression_combined.tsv.gz", "wt", compresslevel=6) as fh:
+    with io.TextIOWrapper(gzip.GzipFile(DATA / "expression_combined.tsv.gz", "wb",
+                                        compresslevel=6, mtime=0)) as fh:  # fmt: skip
         mat.to_csv(fh, sep="\t", float_format="%.4g", na_rep="")
     pd.concat([a_s, r_s], ignore_index=True).to_csv(
         DATA / "expression_combined_samples.tsv", sep="\t", index=False)  # fmt: skip
@@ -1193,6 +1299,8 @@ def build_combined() -> None:
 
 def fetch(limit: int | None) -> None:
     summaries = sorted(search_series().values(), key=lambda r: r["accession"])
+    if OPTS["series"] is not None:
+        summaries = [r for r in summaries if r["accession"] in OPTS["series"]]
     if limit:
         summaries = summaries[:limit]
     for i, rec in enumerate(summaries):
@@ -1216,12 +1324,39 @@ def main() -> None:
     ap.add_argument("--fetch-only", action="store_true")
     ap.add_argument("--build-only", action="store_true")
     ap.add_argument("--limit", type=int, help="only the first N series (testing)")
+    ap.add_argument("--strains", choices=STRAIN_MODES, default="h37rv",
+                    help="h37rv (default): H37Rv and derived strains only; extended: also "
+                    "CDC1551, Erdman and H37Ra; extended+bcg: also M. bovis BCG and M. bovis "
+                    "(BCG and Mb locus tags mapped to Rv tags, see bovis_map.py)")
+    ap.add_argument("--series", default="",
+                    help="only these series: 'GSE1,GSE2' or '@file' with one per line")
+    ap.add_argument("--out-dir", type=Path, default=None,
+                    help="output directory (default ./data)")
+    ap.add_argument("--exclude-used", action="append", default=[], metavar="SAMPLES_TSV",
+                    help="treat GSMs used in this samples table as already taken (repeatable)")
+    ap.add_argument("--sample-details", action="store_true",
+                    help="add source, characteristics, description and protocol columns")
     args = ap.parse_args()
+    OPTS["strains"] = args.strains
+    OPTS["series"] = series_list(args.series) if args.series else None
+    if OPTS["series"] is not None:
+        missing_series(OPTS["series"], [r["accession"] for r in search_series().values()],
+                       "RNA-seq")  # fmt: skip
+    OPTS["exclude_used"] = used_samples(args.exclude_used)
+    OPTS["sample_details"] = args.sample_details
+    if args.out_dir is not None:
+        global OUT_MATRIX, OUT_SAMPLES, OUT_SERIES, OUT_CATS
+        args.out_dir.mkdir(parents=True, exist_ok=True)
+        OUT_MATRIX = args.out_dir / OUT_MATRIX.name
+        OUT_SAMPLES = args.out_dir / OUT_SAMPLES.name
+        OUT_SERIES = args.out_dir / OUT_SERIES.name
+        OUT_CATS = args.out_dir / OUT_CATS.name
     if not args.build_only:
         fetch(args.limit)
     if not args.fetch_only:
         build()
-        build_combined()
+        if args.out_dir is None and OPTS["series"] is None:
+            build_combined()
 
 
 if __name__ == "__main__":
