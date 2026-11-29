@@ -150,7 +150,9 @@ MIN_READS = 1e5  # a count column with fewer assigned reads is dropped
 # Run options set by main(); the defaults reproduce the shipped compendium.
 OPTS = {"strains": "h37rv", "series": None, "exclude_used": {}, "sample_details": False}
 
-TABULAR = re.compile(r"\.(txt|tsv|csv|tab|xlsx|xls|tabular|counts?|rpkm|fpkm|tpm|diff)(\.gz)?$", re.I)
+TABULAR = re.compile(
+    r"\.(txt|tsv|csv|tab|xlsx|xls|tabular|counts?|rpkm|fpkm|tpm|diff)(\.gz)?$", re.I
+)
 NOT_GENE_LEVEL = re.compile(
     r"(\.bam|\.bai|\.sam|\.bw|bigwig|\.wig|\.bed|\.bedgraph|\.gff3?|\.gtf|\.fa|\.fna|"
     r"\.fasta|\.fastq|\.fq|\.vcf|\.mtx|\.h5|\.h5ad|\.rds|\.rdata|\.sra|\.pdf|\.png|\.jpg|"
@@ -173,7 +175,9 @@ SERIES_OVERRIDES: dict[str, str] = {
     "GSE280850": DRUG,  # lefamulin
     "GSE310713": DRUG,  # ClpC1-targeting peptides
     "GSE311988": DRUG,  # questiomycin A
-    "GSE292332": DRUG, "GSE292636": DRUG, "GSE292409": DRUG,  # antibiotic exposure panels
+    "GSE292332": DRUG,
+    "GSE292636": DRUG,
+    "GSE292409": DRUG,  # antibiotic exposure panels
     "GSE292408": DRUG,  # proton pump inhibitors
     "GSE159080": DRUG,  # cytochrome bd inhibition
     "GSE116859": CARBON,  # glucose, L-lactate, pyruvate ('uv' matched pyruvate)
@@ -402,6 +406,7 @@ def series_metadata(gse: str) -> tuple[dict[str, str], list[dict]]:
                 series[k] = " ".join(" ".join(r) for r in meta[k])
         gsms = meta.get("Sample_geo_accession", [[]])[0]
         for i, gsm in enumerate(gsms):
+
             def get(prefix: str, sep: str = " | ") -> str:
                 vals = []
                 for k, rows in meta.items():
@@ -432,7 +437,9 @@ def series_metadata(gse: str) -> tuple[dict[str, str], list[dict]]:
 # Libraries that are not whole-transcript abundance: 5'-end/TSS mapping, ChIP, footprints.
 NOT_EXPRESSION = re.compile(
     r"5'.?end mapping|5' ?end library|\bTSS\b|transcription start site|ChIP|Term-?seq|"
-    r"ribosome profil|Ribo-?seq|footprint|\bCappable|\bdRNA|SEnd-?seq", re.I)
+    r"ribosome profil|Ribo-?seq|footprint|\bCappable|\bdRNA|SEnd-?seq",
+    re.I,
+)
 
 
 CLINICAL = re.compile(r"clinical|patient|sputum|isolate|lineage|human lung|tissue source", re.I)
@@ -486,9 +493,16 @@ def resolve_unknown(samples: list[dict], series: dict, stext: str) -> None:
             x["strain_call"], x["strain_ok"] = "other (clinical material)", False
         elif not names_rv or names_other:
             x["strain_call"], x["strain_ok"] = "not stated", False
-        elif m and not DERIVED.search(own) and not re.search(
+        elif (
+            m
+            and not DERIVED.search(own)
+            and not re.search(
                 r"control|wild|\bwt\b|parent|depleted|knock|sgrna|crispr|vector|clone|resistant|"
-                r"mutant|strain$|6206|6230|7000|6020|7902", m.group(1).strip(), re.I):
+                r"mutant|strain$|6206|6230|7000|6020|7902",
+                m.group(1).strip(),
+                re.I,
+            )
+        ):
             x["strain_call"], x["strain_ok"] = f"other ({m.group(1).strip()[:30]})", False
         else:
             x["strain_call"], x["strain_ok"] = f"{accepted} (series protocols)", True
@@ -514,7 +528,8 @@ def is_eligible_series(gse: str, rec: dict) -> tuple[bool, str, list[dict], dict
             s["strain_call"], s["strain_ok"] = "not an expression library", False
         org = s["organism"].lower()
         if "mycobacterium tuberculosis" not in org and not (
-                OPTS["strains"] == "extended+bcg" and "mycobacterium bovis" in org):
+            OPTS["strains"] == "extended+bcg" and "mycobacterium bovis" in org
+        ):
             s["strain_call"], s["strain_ok"] = "host only", False
         if is_array_sample(s):
             s["strain_call"], s["strain_ok"] = ARRAY_SAMPLE, False
@@ -595,8 +610,13 @@ class GeneMapper:
             w = csv.writer(fh, delimiter="\t", lineterminator="\n")
             w.writerow(["tags", "rv", "evidence"])
             w.writerows([r["tags"], r["rv"], r["evidence"]] for r in rows)
-        print("BCG/M. bovis -> Rv map from " + ", ".join(a for a, _ in BOVIS_RECORDS) + ":\n"
-              + coverage(rows, len(self.ids)), file=sys.stderr)
+        print(
+            "BCG/M. bovis -> Rv map from "
+            + ", ".join(a for a, _ in BOVIS_RECORDS)
+            + ":\n"
+            + coverage(rows, len(self.ids)),
+            file=sys.stderr,
+        )
 
     def tag(self, raw: str) -> str | None:
         t = tags_in(raw)
@@ -740,15 +760,25 @@ def to_frames(name: str, data: bytes) -> list[tuple[str, pd.DataFrame]]:
 
 ANNOT_COL = re.compile(
     r"^(chr|chrom|chromosome|start|end|stop|strand|length|gene_?length|effective_?length|"
-    r"width|position|pos|left|right|gc|gc_content|size|len|exon_?length|coordinates?)$", re.I)
+    r"width|position|pos|left|right|gc|gc_content|size|len|exon_?length|coordinates?)$",
+    re.I,
+)
 DE_COL = re.compile(
     r"log2?_?fc|logfc|fold|^fc$|p[-_. ]?val|padj|q[-_. ]?val|fdr|adj|basemean|lfcse|"
     r"^stat$|t_stat|significan|^p$|^q$|\bratio\b|^diff|^l2fc|regulat|lfc|^de$|tstat|"
-    r"\bwald\b|\blrt\b|probability", re.I)
-COUNT_WORD = re.compile(r"count|reads|numreads|raw|htseq|featurecount|\bnum\b|expected_count|"
-                        r"\bmapped\b|tally", re.I)
-NORM_WORD = re.compile(r"tpm|fpkm|rpkm|cpm|rpm|\brpk\b|normali[sz]ed|norm\b|abundance|"
-                       r"\bfpk|nrpkm|vst|rlog", re.I)
+    r"\bwald\b|\blrt\b|probability",
+    re.I,
+)
+COUNT_WORD = re.compile(
+    r"count|reads|numreads|raw|htseq|featurecount|\bnum\b|expected_count|"
+    r"\bmapped\b|tally",
+    re.I,
+)
+NORM_WORD = re.compile(
+    r"tpm|fpkm|rpkm|cpm|rpm|\brpk\b|normali[sz]ed|norm\b|abundance|"
+    r"\bfpk|nrpkm|vst|rlog",
+    re.I,
+)
 LOG_WORD = re.compile(r"\blog|log2|log10|vst|rlog|voom", re.I)
 
 
@@ -809,7 +839,9 @@ def interpret_once(df: pd.DataFrame, mapper: GeneMapper) -> dict | None:
         if v.notna().mean() < 0.8:
             continue
         name = header[j] if j < len(header) else ""
-        cols.append({"col": c, "name": name, "values": pd.Series(v.to_numpy(), index=genes.to_numpy())})
+        cols.append(
+            {"col": c, "name": name, "values": pd.Series(v.to_numpy(), index=genes.to_numpy())}
+        )
     if not cols:
         return None
     return {"id_col": idc, "n_rows": int(rows.sum()), "header": header, "cols": cols,
@@ -889,7 +921,9 @@ AFFIX = re.compile(
     r"(_|\b)(raw|counts?|reads|read_?counts?|numreads|expected_?count|tpm|fpkm|rpkm|cpm|rpm|"
     r"norm(alized)?|bam|sorted|sam|htseq|featurecounts|mapped|unique|uniq|trimmed|fastq|fq|"
     r"txt|tsv|csv|gz|out|tab|aligned|sortedbycoord|dedup|filtered|bowtie2?|bwa|star|"
-    r"r1|r2|sequence|rnaseq|rna_seq|library)(_|\b)", re.I)
+    r"r1|r2|sequence|rnaseq|rna_seq|library)(_|\b)",
+    re.I,
+)
 
 
 def norm(s: str) -> str:
@@ -1018,8 +1052,12 @@ class Matcher:
                     b = int(np.argmax(scores[a]))
                     sc = scores[a, b]
                     second = np.partition(scores[a], -2)[-2] if len(free) > 1 else 0
-                    if sc >= 0.75 and sc - second >= 0.2 and int(np.argmax(scores[:, b])) == a \
-                            and (scores[:, b] >= sc - 0.0).sum() == 1:
+                    if (
+                        sc >= 0.75
+                        and sc - second >= 0.2
+                        and int(np.argmax(scores[:, b])) == a
+                        and (scores[:, b] >= sc - 0.0).sum() == 1
+                    ):
                         res[i] = (free[b], "label tokens")
                 assigned = {g for g, _ in res if g}
                 free = [g for g in free if g not in assigned]
@@ -1059,7 +1097,10 @@ def series_candidates(gse: str, samples: list[dict], mapper: GeneMapper, notes: 
                 for c in info["cols"]:
                     t, detail = column_type(c["name"], c["values"], tname + " " + context)
                     types[t] += 1
-                    has_de |= detail in ("DE statistic column", "centered log ratios or fold changes")
+                    has_de |= detail in (
+                        "DE statistic column",
+                        "centered log ratios or fold changes",
+                    )
                     if t != "reject":
                         value_cols.append((c, t, detail))
                 for t in {t for _, t, _ in value_cols}:
@@ -1075,9 +1116,11 @@ def series_candidates(gse: str, samples: list[dict], mapper: GeneMapper, notes: 
                         else:
                             slot[gsm] = (c["values"], detail, tname, how, c["name"])
                 if not file_gsm or len(notes) < 40:
-                    notes.append(f"{tname}: {info['n_rows']} genes, cols "
-                                 + ",".join(f"{k}={v}" for k, v in types.items())
-                                 + (f", {unmatched} unmatched" if unmatched else ""))
+                    notes.append(
+                        f"{tname}: {info['n_rows']} genes, cols "
+                        + ",".join(f"{k}={v}" for k, v in types.items())
+                        + (f", {unmatched} unmatched" if unmatched else "")
+                    )
     return {t: v for t, v in out.items() if v}, seen_tables
 
 
@@ -1204,8 +1247,14 @@ def build() -> None:
             if hit[3].startswith("column order"):
                 # GSM set is right but the pairing is not verified: describe the column by
                 # its deposited header, and categorize it from that header and the series
-                s = dict(s, title=f"{hit[4]} [column order; GSM pairing unverified]",
-                         source="", characteristics="", treatment="", description=hit[4])
+                s = dict(
+                    s,
+                    title=f"{hit[4]} [column order; GSM pairing unverified]",
+                    source="",
+                    characteristics="",
+                    treatment="",
+                    description=hit[4],
+                )
                 title = s["title"]
             sample_rows.append(sample_row(s, gse, vt, n, "yes", "", hit))
             cat, kw, level = categorize(s, gse, series)
@@ -1248,10 +1297,15 @@ def write_outputs(columns, mapper, series_rows, sample_rows, cat_rows) -> None:
         w.writerow(["sample", "gse", "category", "keyword", "level", "title", "series_title"])
         w.writerows(cat_rows)
     used = [r for r in series_rows if r["status"] == "used"]
-    print(f"series used: {len(used)} of {len(series_rows)}; samples: {mat.shape[1]}; "
-          f"genes: {mat.shape[0]}", file=sys.stderr)
-    print(Counter(r["reason"] for r in series_rows if r["status"] != "used").most_common(),
-          file=sys.stderr)
+    print(
+        f"series used: {len(used)} of {len(series_rows)}; samples: {mat.shape[1]}; "
+        f"genes: {mat.shape[0]}",
+        file=sys.stderr,
+    )
+    print(
+        Counter(r["reason"] for r in series_rows if r["status"] != "used").most_common(),
+        file=sys.stderr,
+    )
 
 
 # --------------------------------------------------------------------------- combined
@@ -1293,8 +1347,11 @@ def build_combined() -> None:
     cols = ["sample", "gse", "category", "keyword", "level", "title", "series_title", "platform"]
     pd.concat([a_c[cols], r_c[cols]], ignore_index=True).to_csv(
         DATA / "expression_combined_categories.tsv", sep="\t", index=False)  # fmt: skip
-    print(f"combined: {mat.shape[0]} genes x {mat.shape[1]} samples "
-          f"({arr.shape[1]} microarray + {rna.shape[1]} RNA-seq)", file=sys.stderr)
+    print(
+        f"combined: {mat.shape[0]} genes x {mat.shape[1]} samples "
+        f"({arr.shape[1]} microarray + {rna.shape[1]} RNA-seq)",
+        file=sys.stderr,
+    )
 
 
 def fetch(limit: int | None) -> None:
@@ -1324,18 +1381,30 @@ def main() -> None:
     ap.add_argument("--fetch-only", action="store_true")
     ap.add_argument("--build-only", action="store_true")
     ap.add_argument("--limit", type=int, help="only the first N series (testing)")
-    ap.add_argument("--strains", choices=STRAIN_MODES, default="h37rv",
-                    help="h37rv (default): H37Rv and derived strains only; extended: also "
-                    "CDC1551, Erdman and H37Ra; extended+bcg: also M. bovis BCG and M. bovis "
-                    "(BCG and Mb locus tags mapped to Rv tags, see bovis_map.py)")
-    ap.add_argument("--series", default="",
-                    help="only these series: 'GSE1,GSE2' or '@file' with one per line")
-    ap.add_argument("--out-dir", type=Path, default=None,
-                    help="output directory (default ./data)")
-    ap.add_argument("--exclude-used", action="append", default=[], metavar="SAMPLES_TSV",
-                    help="treat GSMs used in this samples table as already taken (repeatable)")
-    ap.add_argument("--sample-details", action="store_true",
-                    help="add source, characteristics, description and protocol columns")
+    ap.add_argument(
+        "--strains",
+        choices=STRAIN_MODES,
+        default="h37rv",
+        help="h37rv (default): H37Rv and derived strains only; extended: also "
+        "CDC1551, Erdman and H37Ra; extended+bcg: also M. bovis BCG and M. bovis "
+        "(BCG and Mb locus tags mapped to Rv tags, see bovis_map.py)",
+    )
+    ap.add_argument(
+        "--series", default="", help="only these series: 'GSE1,GSE2' or '@file' with one per line"
+    )
+    ap.add_argument("--out-dir", type=Path, default=None, help="output directory (default ./data)")
+    ap.add_argument(
+        "--exclude-used",
+        action="append",
+        default=[],
+        metavar="SAMPLES_TSV",
+        help="treat GSMs used in this samples table as already taken (repeatable)",
+    )
+    ap.add_argument(
+        "--sample-details",
+        action="store_true",
+        help="add source, characteristics, description and protocol columns",
+    )
     args = ap.parse_args()
     OPTS["strains"] = args.strains
     OPTS["series"] = series_list(args.series) if args.series else None

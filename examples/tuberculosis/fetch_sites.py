@@ -82,39 +82,93 @@ def pmc(pmcid: str, name: str) -> str:
 DOWNLOADS = {
     "cortes2013": [
         ("PMC3898074.1.json", pmc("PMC3898074", "PMC3898074.1.json"), "CC BY", "PMC OA metadata"),
-        ("mmc2.xlsx", pmc("PMC3898074", "mmc2.xlsx"), "CC BY", "Table S1: RNA-seq and TSSs, exponential"),
-        ("mmc6.xlsx", pmc("PMC3898074", "mmc6.xlsx"), "CC BY", "Table S6: RNA-seq and TSSs, starvation"),
+        (
+            "mmc2.xlsx",
+            pmc("PMC3898074", "mmc2.xlsx"),
+            "CC BY",
+            "Table S1: RNA-seq and TSSs, exponential",
+        ),
+        (
+            "mmc6.xlsx",
+            pmc("PMC3898074", "mmc6.xlsx"),
+            "CC BY",
+            "Table S6: RNA-seq and TSSs, starvation",
+        ),
     ],
     "shell2015": [
         ("PMC4633059.1.json", pmc("PMC4633059", "PMC4633059.1.json"), "CC BY", "PMC OA metadata"),
-        ("pgen.1005641.s010.xlsx", pmc("PMC4633059", "pgen.1005641.s010.xlsx"), "CC BY",
-         "S3 Table: TSSs in M. tuberculosis"),
+        (
+            "pgen.1005641.s010.xlsx",
+            pmc("PMC4633059", "pgen.1005641.s010.xlsx"),
+            "CC BY",
+            "S3 Table: TSSs in M. tuberculosis",
+        ),
     ],
     "ju2024": [
-        ("PMC10937400.1.json", pmc("PMC10937400", "PMC10937400.1.json"), "CC BY", "PMC OA metadata"),
-        ("41586_2024_7105_MOESM4_ESM.xlsx", pmc("PMC10937400", "41586_2024_7105_MOESM4_ESM.xlsx"), "CC BY",
-         "Suppl. Table 1: TSSs (Mtb, Msm) by SEnd-seq"),
-        ("41586_2024_7105_MOESM5_ESM.xlsx", pmc("PMC10937400", "41586_2024_7105_MOESM5_ESM.xlsx"), "CC BY",
-         "Suppl. Table 2: TTSs (Mtb, Msm) by SEnd-seq"),
-        ("41586_2024_7105_MOESM7_ESM.xlsx", pmc("PMC10937400", "41586_2024_7105_MOESM7_ESM.xlsx"), "CC BY",
-         "Suppl. Table 4: transcription units"),
+        (
+            "PMC10937400.1.json",
+            pmc("PMC10937400", "PMC10937400.1.json"),
+            "CC BY",
+            "PMC OA metadata",
+        ),
+        (
+            "41586_2024_7105_MOESM4_ESM.xlsx",
+            pmc("PMC10937400", "41586_2024_7105_MOESM4_ESM.xlsx"),
+            "CC BY",
+            "Suppl. Table 1: TSSs (Mtb, Msm) by SEnd-seq",
+        ),
+        (
+            "41586_2024_7105_MOESM5_ESM.xlsx",
+            pmc("PMC10937400", "41586_2024_7105_MOESM5_ESM.xlsx"),
+            "CC BY",
+            "Suppl. Table 2: TTSs (Mtb, Msm) by SEnd-seq",
+        ),
+        (
+            "41586_2024_7105_MOESM7_ESM.xlsx",
+            pmc("PMC10937400", "41586_2024_7105_MOESM7_ESM.xlsx"),
+            "CC BY",
+            "Suppl. Table 4: transcription units",
+        ),
     ],
     "dhalluin2023": [
-        *[(f"mmc{i}.xlsx", ELS_ISCI.format(f"mmc{i}.xlsx"), "CC BY", f"supplementary table mmc{i}")
-          for i in range(2, 9)],
+        *[
+            (
+                f"mmc{i}.xlsx",
+                ELS_ISCI.format(f"mmc{i}.xlsx"),
+                "CC BY",
+                f"supplementary table mmc{i}",
+            )
+            for i in range(2, 9)
+        ],
     ],
     "genomes": [
-        ("NC_000962.2.fasta", EFETCH_FASTA.format("NC_000962.2"), "public domain (NCBI)",
-         "H37Rv RefSeq version 2, for the coordinate version check"),
-        ("NC_018143.2.fasta", EFETCH_FASTA.format("NC_018143.2"), "public domain (NCBI)",
-         "H37Rv Broad resequencing (RVBD tags), coordinates of Ju et al. 2024"),
+        (
+            "NC_000962.2.fasta",
+            EFETCH_FASTA.format("NC_000962.2"),
+            "public domain (NCBI)",
+            "H37Rv RefSeq version 2, for the coordinate version check",
+        ),
+        (
+            "NC_018143.2.fasta",
+            EFETCH_FASTA.format("NC_018143.2"),
+            "public domain (NCBI)",
+            "H37Rv Broad resequencing (RVBD tags), coordinates of Ju et al. 2024",
+        ),
     ],
     "botella2017": [
         ("PMC5379054.1.json", pmc("PMC5379054", "PMC5379054.1.json"), "CC BY", "PMC OA metadata"),
-        ("ncomms14731-s3.xlsx", pmc("PMC5379054", "ncomms14731-s3.xlsx"), "CC BY",
-         "Suppl. Data 2: Rho-dependent RSR coordinates"),
-        ("ncomms14731-s5.xlsx", pmc("PMC5379054", "ncomms14731-s5.xlsx"), "CC BY",
-         "Suppl. Data 4: Rho-independent termination regions"),
+        (
+            "ncomms14731-s3.xlsx",
+            pmc("PMC5379054", "ncomms14731-s3.xlsx"),
+            "CC BY",
+            "Suppl. Data 2: Rho-dependent RSR coordinates",
+        ),
+        (
+            "ncomms14731-s5.xlsx",
+            pmc("PMC5379054", "ncomms14731-s5.xlsx"),
+            "CC BY",
+            "Suppl. Data 4: Rho-independent termination regions",
+        ),
     ],
 }
 
@@ -159,7 +213,9 @@ def fetch_all(refresh: bool) -> None:
             dest = d / name
             if refresh or not dest.exists():
                 data = download(url)
-                if data[:15].lower().startswith((b"<!doctype html", b"<html", b"<?xml")) and name.endswith(".xlsx"):
+                if data[:15].lower().startswith(
+                    (b"<!doctype html", b"<html", b"<?xml")
+                ) and name.endswith(".xlsx"):
                     raise RuntimeError(f"{url}: got a web page instead of the data file")
                 dest.write_bytes(data)
                 accessed = dt.date.today().isoformat()
@@ -168,12 +224,14 @@ def fetch_all(refresh: bool) -> None:
             digest = sha256(dest)
             old = prov.get((key, name))
             if old and old.get("sha256") and old["sha256"] != digest:
-                print(f"  NOTE {key}/{name}: checksum changed since {old['accessed']}", file=sys.stderr)
+                print(
+                    f"  NOTE {key}/{name}: checksum changed since {old['accessed']}",
+                    file=sys.stderr,
+                )
             prov[(key, name)] = {"key": key, "file": f"{key}/{name}", "url": url, "accessed": accessed,
                                  "sha256": digest, "bytes": dest.stat().st_size, "licence": licence,
                                  "note": note}  # fmt: skip
     write_provenance(prov)
-
 
 
 # ----------------------------------------------------------------------------- genomes
@@ -297,7 +355,10 @@ def cortes() -> pd.DataFrame:
                 v = x.iat[r, i]
                 if pd.notna(v):
                     add(int(v), st, "primary" if j == 0 else "alternative", x.iat[r, i + 1])
-        for sheet, label, first, opp in ((anti, "antisense", "RvNumber", True), (intern, "internal", "Gene", False)):
+        for sheet, label, first, opp in (
+            (anti, "antisense", "RvNumber", True),
+            (intern, "internal", "Gene", False),
+        ):
             x = read_xlsx(f, sheet)
             h = find_header(x, first)
             for r, pos, sc in pairs_after_header(x, h):
@@ -345,7 +406,17 @@ def ju(lift: Liftover) -> pd.DataFrame:
     for r in t.itertuples(index=False):
         p = lift(int(r[0]))
         if p is not None:
-            rows.append((REPLICON, p, str(r[1]).strip(), "start", names.get(r[3], r[3]), "exponential", r[2]))
+            rows.append(
+                (
+                    REPLICON,
+                    p,
+                    str(r[1]).strip(),
+                    "start",
+                    names.get(r[3], r[3]),
+                    "exponential",
+                    r[2],
+                )
+            )
     for r in e.itertuples(index=False):
         p = lift(int(r[0]))
         if p is not None:
@@ -364,7 +435,11 @@ def dhalluin() -> pd.DataFrame:
     tt = {"True_TTS": "", "Cond_TTS": ";conditional", "SecCond_TTS": ";secondary conditional"}
     rows = []
     for r in c.itertuples(index=False):
-        label = words[r[4]] + tt.get(kind.get(r[0], "True_TTS"), "") + (";Rho-dependent" if r[0] in rd else "")
+        label = (
+            words[r[4]]
+            + tt.get(kind.get(r[0], "True_TTS"), "")
+            + (";Rho-dependent" if r[0] in rd else "")
+        )
         rows.append((REPLICON, int(r[1]), str(r[3]).strip(), "end", label, "exponential", r[2]))
     return pd.DataFrame(rows, columns=COLS)
 
@@ -419,7 +494,9 @@ def classify(pos: int, strand: str, typ: str, units, window=(500, 300)) -> str:
             first = lo if plus else hi
             if multi and (first < pos <= hi if plus else lo <= pos < first):
                 v = "internal"
-            elif (first - window[0] <= pos <= first) if plus else (first <= pos <= first + window[0]):
+            elif (
+                (first - window[0] <= pos <= first) if plus else (first <= pos <= first + window[0])
+            ):
                 v = "expected"
         else:
             last = hi if plus else lo
@@ -461,7 +538,9 @@ def operon_overlap(keys: list[str], ref_len: int, n_null: int = 20000) -> pd.Dat
                 sub = d[d["type"] == typ]
                 if sub.empty:
                     continue
-                v = pd.Series([classify(p, s, typ, near(p)) for p, s in zip(sub["position"], sub["strand"])])
+                v = pd.Series(
+                    [classify(p, s, typ, near(p)) for p, s in zip(sub["position"], sub["strand"])]
+                )
                 nv = pd.Series([classify(p, s, typ, near(p)) for p, s in null_pts])
                 rows.append({"sites": key, "type": typ, "operons": okey, "n": len(sub),
                              "internal": round((v == "internal").mean(), 3),
@@ -472,7 +551,9 @@ def operon_overlap(keys: list[str], ref_len: int, n_null: int = 20000) -> pd.Dat
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--refresh", action="store_true", help="download again even if files exist")
     args = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)

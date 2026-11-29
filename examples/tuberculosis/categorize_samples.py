@@ -25,35 +25,68 @@ DATA = HERE / "data"
 
 # (category, regex). Order is priority: the first match wins.
 RULES = [
-    ("Infection / host", r"macrophage|in vivo|mouse|mice|murine|lung|sputum|granuloma|"
-     r"host|infect|thp-?1|dendritic|guinea pig|rabbit|human cell|patient"),
-    ("Drugs / antibiotics", r"isoniazid|\binh\b|rifamp|\brif\b|ethambutol|streptomycin|"
-     r"antibiotic|drug|bedaquiline|tmc207|pa-?824|pretomanid|moxifloxacin|ofloxacin|"
-     r"thioridazine|compound|inhibitor|triclosan|ethionamide|cerulenin|vancomycin|"
-     r"\bmic\b|linezolid|clofazimine|kanamycin|amikacin|capreomycin|pyrazinamide|"
-     r"chlorpromazine|thiolactomycin|meropenem|clavulan"),
-    ("Hypoxia / NO / CO", r"hypox|anaerob|oxygen|wayne|\bnrp|nitric oxide|\bno donor|"
-     r"\bdeta\b|deta/no|carbon monoxide|\bco\b exposure|dormancy|enduring|reaeration|"
-     r"re-aeration|dosr|devr"),
-    ("TF induction / overexpression", r"overexpress|over-express|induction|induced|"
-     r"\btfoe|transcription factor|tetracycline|anhydrotetracycline|\batc\b|"
-     r"conditional"),
-    ("Mutant vs wild type", r"mutant|knock.?out|deletion|delta|δ|\bko\b|disrupt|"
-     r"::|transposon|complement"),
-    ("Metals / iron", r"iron|\bfe\b|zinc|copper|metal|siderophore|mycobactin|"
-     r"manganese|nickel|cadmium|cobalt"),
-    ("Stress: acid / oxidative / cell envelope", r"acid|\bph\b|low ph|oxidative|"
-     r"hydrogen peroxide|h2o2|peroxide|diamide|heat|cold|\bsds\b|detergent|stress|"
-     r"cell wall|envelope|osmotic|nacl|redox|nitrosative|nitrite|starch|uv|radiation"),
-    ("Carbon source / lipids", r"cholesterol|fatty acid|palmit|oleate|oleic|lipid|"
-     r"glycerol|dextrose|glucose|acetate|propionate|butyrate|carbon source|"
-     r"tween|triacylglycerol|odd.chain|valerate|lactate|pyruvate"),
-    ("Starvation / nutrient limitation", r"starv|nutrient|\bpbs\b|stationary|"
-     r"phosphate limitation|nitrogen limitation|limitation|depriv"),
-    ("Growth phase / time course", r"growth phase|log phase|logarithmic|exponential|"
-     r"mid-log|time course|time-course|growth curve|\bod\b|day \d|\d+ ?h(ours?)?\b"),
-    ("Biofilm / pellicle / other growth", r"biofilm|pellicle|aggregat|surface|"
-     r"standing|roller|chemostat|continuous culture|slow growth"),
+    (
+        "Infection / host",
+        r"macrophage|in vivo|mouse|mice|murine|lung|sputum|granuloma|"
+        r"host|infect|thp-?1|dendritic|guinea pig|rabbit|human cell|patient",
+    ),
+    (
+        "Drugs / antibiotics",
+        r"isoniazid|\binh\b|rifamp|\brif\b|ethambutol|streptomycin|"
+        r"antibiotic|drug|bedaquiline|tmc207|pa-?824|pretomanid|moxifloxacin|ofloxacin|"
+        r"thioridazine|compound|inhibitor|triclosan|ethionamide|cerulenin|vancomycin|"
+        r"\bmic\b|linezolid|clofazimine|kanamycin|amikacin|capreomycin|pyrazinamide|"
+        r"chlorpromazine|thiolactomycin|meropenem|clavulan",
+    ),
+    (
+        "Hypoxia / NO / CO",
+        r"hypox|anaerob|oxygen|wayne|\bnrp|nitric oxide|\bno donor|"
+        r"\bdeta\b|deta/no|carbon monoxide|\bco\b exposure|dormancy|enduring|reaeration|"
+        r"re-aeration|dosr|devr",
+    ),
+    (
+        "TF induction / overexpression",
+        r"overexpress|over-express|induction|induced|"
+        r"\btfoe|transcription factor|tetracycline|anhydrotetracycline|\batc\b|"
+        r"conditional",
+    ),
+    (
+        "Mutant vs wild type",
+        r"mutant|knock.?out|deletion|delta|δ|\bko\b|disrupt|"
+        r"::|transposon|complement",
+    ),
+    (
+        "Metals / iron",
+        r"iron|\bfe\b|zinc|copper|metal|siderophore|mycobactin|"
+        r"manganese|nickel|cadmium|cobalt",
+    ),
+    (
+        "Stress: acid / oxidative / cell envelope",
+        r"acid|\bph\b|low ph|oxidative|"
+        r"hydrogen peroxide|h2o2|peroxide|diamide|heat|cold|\bsds\b|detergent|stress|"
+        r"cell wall|envelope|osmotic|nacl|redox|nitrosative|nitrite|starch|uv|radiation",
+    ),
+    (
+        "Carbon source / lipids",
+        r"cholesterol|fatty acid|palmit|oleate|oleic|lipid|"
+        r"glycerol|dextrose|glucose|acetate|propionate|butyrate|carbon source|"
+        r"tween|triacylglycerol|odd.chain|valerate|lactate|pyruvate",
+    ),
+    (
+        "Starvation / nutrient limitation",
+        r"starv|nutrient|\bpbs\b|stationary|"
+        r"phosphate limitation|nitrogen limitation|limitation|depriv",
+    ),
+    (
+        "Growth phase / time course",
+        r"growth phase|log phase|logarithmic|exponential|"
+        r"mid-log|time course|time-course|growth curve|\bod\b|day \d|\d+ ?h(ours?)?\b",
+    ),
+    (
+        "Biofilm / pellicle / other growth",
+        r"biofilm|pellicle|aggregat|surface|"
+        r"standing|roller|chemostat|continuous culture|slow growth",
+    ),
 ]
 COMPILED = [(c, re.compile(p, re.I)) for c, p in RULES]
 OTHER = "Other / reference"
@@ -70,21 +103,34 @@ SERIES_OVERRIDES: dict[str, str] = {
     "GSE17835": STARV,  # nutrient starvation, M. tuberculosis vs M. bovis
     "GSE3201": OTHER,  # natural variation among isolates; reference-type comparison
     "GSE3999": OTHER_GROWTH,  # cord formation
-    "GSE42293": STRESS, "GSE101048": STRESS, "GSE60376": STRESS,  # vitamin C (redox)
-    "GSE68350": STRESS, "GSE77848": STRESS, "GSE75847": STRESS,  # DTT, reductive stress
-    "GSE114045": STRESS, "GSE73877": STRESS,  # cumene hydroperoxide
+    "GSE42293": STRESS,
+    "GSE101048": STRESS,
+    "GSE60376": STRESS,  # vitamin C (redox)
+    "GSE68350": STRESS,
+    "GSE77848": STRESS,
+    "GSE75847": STRESS,  # DTT, reductive stress
+    "GSE114045": STRESS,
+    "GSE73877": STRESS,  # cumene hydroperoxide
     "GSE61579": STRESS,  # pH 4.5
     "GSE365": STRESS,  # DNA damage: UV, H2O2, mitomycin
-    "GSE16618": DRUG, "GSE40917": DRUG, "GSE99098": DRUG, "GSE17424": DRUG,  # compounds
+    "GSE16618": DRUG,
+    "GSE40917": DRUG,
+    "GSE99098": DRUG,
+    "GSE17424": DRUG,  # compounds
     "GSE46212": DRUG,  # compound screening
     "GSE42151": DRUG,  # TCA1 is a small molecule
     "GSE37840": MUT,  # whiB4 mutant
     "GSE8830": MUT,  # CRP-family regulator mutant
-    "GSE72328": MUT, "GSE72329": MUT, "GSE78894": MUT,  # ATc-controlled TrxB2 depletion
+    "GSE72328": MUT,
+    "GSE72329": MUT,
+    "GSE78894": MUT,  # ATc-controlled TrxB2 depletion
     "GSE47834": MUT,  # ESX-3 conditional depletion
-    "GSE64133": OTHER, "GSE64134": OTHER,  # Cas9 induced vs uninduced (tool control)
+    "GSE64133": OTHER,
+    "GSE64134": OTHER,  # Cas9 induced vs uninduced (tool control)
     "GSE19838": TF,  # constitutive DosR expression
-    "GSE119105": STARV, "GSE67843": STARV, "GSE98821": STARV,  # amino acid starvation
+    "GSE119105": STARV,
+    "GSE67843": STARV,
+    "GSE98821": STARV,  # amino acid starvation
     "GSE67445": STARV,  # arginine conditions
     "GSE57263": "Metals / iron",  # magnesium limitation
     "GSE37392": OTHER_GROWTH,  # pellicle

@@ -326,7 +326,9 @@ def test_viewer_regulation_tab(page):
     pg, errors = page
     tfs = pg.evaluate("Object.keys(window.OCB_DATA.regulators.tfs)")
     assert len(tfs) == 2
-    tf_pwm = pg.evaluate("Object.entries(window.OCB_DATA.regulators.tfs).find(e => e[1].motif.pwm)[0]")
+    tf_pwm = pg.evaluate(
+        "Object.entries(window.OCB_DATA.regulators.tfs).find(e => e[1].motif.pwm)[0]"
+    )
     tf_cons = [t for t in tfs if t != tf_pwm][0]
 
     pg.evaluate(f"location.hash = '#{tf_pwm}'")
@@ -351,11 +353,11 @@ def test_viewer_regulation_tab(page):
     n_ds = pg.evaluate("window.OCB_DATA.regulators.datasets.length")
     assert sum(1 for x in labels if x.startswith("r ")) == n_ds
     first = dlg.locator(".reg-table tbody tr").first.inner_text()
-    dlg.locator(".reg-table th.sortable").first.click()   # sort by target id
+    dlg.locator(".reg-table th.sortable").first.click()  # sort by target id
     pg.wait_for_timeout(150)
     by_id = dlg.locator(".reg-table tbody tr").first.inner_text()
     assert "\u25bc" in dlg.locator(".reg-table th.sortable").first.inner_text()
-    dlg.locator(".reg-table th.sortable").first.click()   # same column again reverses it
+    dlg.locator(".reg-table th.sortable").first.click()  # same column again reverses it
     pg.wait_for_timeout(150)
     assert dlg.locator(".reg-table tbody tr").first.inner_text() != by_id
     assert "\u25b2" in dlg.locator(".reg-table th.sortable").first.inner_text()
@@ -457,23 +459,23 @@ def test_viewer_header_and_genome_bar(page):
     assert pg.locator("#center-lead").inner_text() == "Centered on"
     gene = pg.locator("#center-status").inner_text()
     assert gene and gene not in line.split("\n")[0]
-    assert pg.evaluate(
-        "getComputedStyle(document.querySelector('#organism-name i')).fontStyle"
-    ) == "italic", "a species name is italicised"
+    assert (
+        pg.evaluate("getComputedStyle(document.querySelector('#organism-name i')).fontStyle")
+        == "italic"
+    ), "a species name is italicised"
 
     bar = pg.locator("#genome-bar")
     assert bar.count() == 1
     # The navigation moved inside the figure, so nothing sits between header and heat map.
-    assert pg.evaluate(
-        "document.getElementById('figure').contains(document.getElementById('nav'))"
-    )
+    assert pg.evaluate("document.getElementById('figure').contains(document.getElementById('nav'))")
     assert pg.locator(".navlabel").count() == 0, "the 'Back by N genes' labels are gone"
 
     if pg.evaluate("!!window.OCB_DATA.gene_classes"):
         n_cl = pg.evaluate("window.OCB_DATA.gene_classes.clusters.length")
         assert pg.locator("#genome-bar .bar-mark").count() == n_cl
         assert pg.locator("#dial-key .dk-row").count() == pg.evaluate(
-            "window.OCB_DATA.gene_classes.legend.length")
+            "window.OCB_DATA.gene_classes.legend.length"
+        )
         # Clicking a landmark lands inside that cluster, not on its first gene by accident.
         cl = pg.evaluate("window.OCB_DATA.gene_classes.clusters[0]")
         L = pg.evaluate("window.OCB_DATA.reference.replicons[0].length")
@@ -651,4 +653,25 @@ def test_viewer_wheel_walks_the_chromosome(page):
         pg.wait_for_timeout(120)
     back = pg.evaluate("document.getElementById('center-status').textContent.trim()")
     assert back == before, f"scrolling back should return to {before}, got {back}"
+    # It comes to rest on a whole gene however fast the wheel turned: the slide is over and the
+    # viewBox is back at its resting origin.
+    assert pg.evaluate("document.getElementById('main').getAttribute('viewBox')").startswith("0 ")
+    assert not errors
+
+
+def test_viewer_wheel_hints_next_to_the_arrows(page):
+    """A mouse glyph sits beside each pair of arrows and kicks in the direction just scrolled."""
+    pg, errors = page
+    assert pg.locator("#nav .wheelhint.up").count() == 1
+    assert pg.locator("#nav .wheelhint.down").count() == 1
+    pg.wait_for_timeout(450)  # let any kick from an earlier test expire
+    box = pg.locator("#main").bounding_box()
+    pg.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    pg.mouse.wheel(0, 100)
+    pg.wait_for_timeout(60)
+    cls = pg.evaluate(
+        "[...document.querySelectorAll('#nav .wheelhint')].map(n => n.getAttribute('class'))"
+    )
+    assert any("down" in c and "kick" in c for c in cls), f"down hint should kick: {cls}"
+    assert not any("up" in c and "kick" in c for c in cls), f"up hint should not: {cls}"
     assert not errors

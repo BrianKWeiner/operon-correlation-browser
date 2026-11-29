@@ -70,18 +70,38 @@ UPLEKAR_TUS = "supp_gks1260_nar-02686-v-2012-File007.xls"
 # key -> list of (local file name, URL, note)
 DOWNLOADS = {
     "roback2007": [
-        ("PMC1976454.1.json", f"{PMC_S3}/PMC1976454.1/PMC1976454.1.json", "PMC OA metadata (licence)"),
+        (
+            "PMC1976454.1.json",
+            f"{PMC_S3}/PMC1976454.1/PMC1976454.1.json",
+            "PMC OA metadata (licence)",
+        ),
         ("PMC1976454.1.xml", f"{PMC_S3}/PMC1976454.1/PMC1976454.1.xml", "article full text"),
-        (ROBACK_OPERONS, f"{PMC_S3}/PMC1976454.1/{ROBACK_OPERONS}", "Suppl. data 1: predicted operons"),
-        (ROBACK_PAIRS, f"{PMC_S3}/PMC1976454.1/{ROBACK_PAIRS}", "Suppl. data 2: gene pairs + model data"),
+        (
+            ROBACK_OPERONS,
+            f"{PMC_S3}/PMC1976454.1/{ROBACK_OPERONS}",
+            "Suppl. data 1: predicted operons",
+        ),
+        (
+            ROBACK_PAIRS,
+            f"{PMC_S3}/PMC1976454.1/{ROBACK_PAIRS}",
+            "Suppl. data 2: gene pairs + model data",
+        ),
     ],
     "uplekar2013": [
-        ("PMC3553938.1.json", f"{PMC_S3}/PMC3553938.1/PMC3553938.1.json", "PMC OA metadata (licence)"),
+        (
+            "PMC3553938.1.json",
+            f"{PMC_S3}/PMC3553938.1/PMC3553938.1.json",
+            "PMC OA metadata (licence)",
+        ),
         (UPLEKAR_FEATURES, f"{PMC_S3}/PMC3553938.1/{UPLEKAR_FEATURES}", "Table S5: all features"),
         (UPLEKAR_TUS, f"{PMC_S3}/PMC3553938.1/{UPLEKAR_TUS}", "Table S7: transcription units"),
     ],
     "remap2016": [
-        ("PMC4967370.1.json", f"{PMC_S3}/PMC4967370.1/PMC4967370.1.json", "PMC metadata (author manuscript)"),
+        (
+            "PMC4967370.1.json",
+            f"{PMC_S3}/PMC4967370.1/PMC4967370.1.json",
+            "PMC metadata (author manuscript)",
+        ),
         ("mmc3.xlsx", ELS.format("mmc3.xlsx"), "Table S3: operons, exponential phase"),
         ("mmc4.xlsx", ELS.format("mmc4.xlsx"), "Table S4: operons, stationary phase"),
         ("AE000516.gbk", EFETCH.format("AE000516.2"), "CDC1551 genome used by REMap (MT tags)"),
@@ -125,7 +145,9 @@ def fetch_all(refresh: bool) -> None:
                 req = urllib.request.Request(url, headers={"User-Agent": UA})
                 with urllib.request.urlopen(req, timeout=300) as resp:
                     data = resp.read()
-                if data[:15].lower().startswith((b"<!doctype html", b"<html")) and not name.endswith(".html"):
+                if data[:15].lower().startswith(
+                    (b"<!doctype html", b"<html")
+                ) and not name.endswith(".html"):
                     raise RuntimeError(f"{url}: got an HTML page instead of the data file")
                 dest.write_bytes(data)
                 accessed = dt.date.today().isoformat()
@@ -134,7 +156,10 @@ def fetch_all(refresh: bool) -> None:
             digest = sha256(dest)
             old = prov.get((key, name))
             if old and old.get("sha256") and old["sha256"] != digest:
-                print(f"  NOTE {key}/{name}: checksum changed since {old['accessed']}", file=sys.stderr)
+                print(
+                    f"  NOTE {key}/{name}: checksum changed since {old['accessed']}",
+                    file=sys.stderr,
+                )
             prov[(key, name)] = {"key": key, "file": f"raw/{key}/{name}", "url": url, "accessed": accessed,
                                  "sha256": digest, "bytes": dest.stat().st_size, "note": note}  # fmt: skip
     # keep the key column stable: rows are keyed by (key, bare file name)
@@ -287,7 +312,9 @@ def map_mt_to_rv(diamond: str, min_ident: float = 95.0) -> tuple[dict[str, list[
         q = Path(tmp) / "mt.faa"
         q.write_text("".join(f">{k}\n{v}\n" for k, v in prot.items()))
         db, hits = Path(tmp) / "rv.dmnd", Path(tmp) / "hits.tsv"
-        subprocess.run([diamond, "makedb", "--in", str(PROTEINS), "-d", str(db), "--quiet"], check=True)
+        subprocess.run(
+            [diamond, "makedb", "--in", str(PROTEINS), "-d", str(db), "--quiet"], check=True
+        )
         subprocess.run([diamond, "blastp", "-q", str(q), "-d", str(db), "-o", str(hits), "--quiet",
                         "--max-target-seqs", "10", "--evalue", "1e-10", "--threads", str(os.cpu_count() or 1),
                         "--outfmt", "6", "qseqid", "sseqid", "pident", "length", "qlen", "slen", "bitscore"],
@@ -343,7 +370,10 @@ def remap(gm: GeneMap, diamond: str):
     d = RAW / "remap2016"
     mt2rv, stats = map_mt_to_rv(diamond)
     units, bad = [], []
-    for fname, label, prefix in (("mmc3.xlsx", "exponential", "exp"), ("mmc4.xlsx", "stationary", "stat")):
+    for fname, label, prefix in (
+        ("mmc3.xlsx", "exponential", "exp"),
+        ("mmc4.xlsx", "stationary", "stat"),
+    ):
         t = pd.read_excel(d / fname)
         for r in t.itertuples(index=False):
             name, members = str(r[0]), r[7]
@@ -362,9 +392,11 @@ def remap(gm: GeneMap, diamond: str):
                 units.append((f"{prefix}:{name}", rv, label))
             else:
                 bad.append((f"{prefix}:{name}", "whole unit unmapped"))
-    note = (f"CDC1551 AE000516.2 MT tags mapped by DIAMOND ({stats['mapped']}/{stats['cdc1551_proteins']}"
-            f" CDC1551 proteins mapped, {stats['to_several_rv']} to >1 Rv gene,"
-            f" {stats['paralog_ties']} paralog ties resolved by synteny, {stats['off_synteny']} off-synteny hits dropped)")
+    note = (
+        f"CDC1551 AE000516.2 MT tags mapped by DIAMOND ({stats['mapped']}/{stats['cdc1551_proteins']}"
+        f" CDC1551 proteins mapped, {stats['to_several_rv']} to >1 Rv gene,"
+        f" {stats['paralog_ties']} paralog ties resolved by synteny, {stats['off_synteny']} off-synteny hits dropped)"
+    )
     return units, bad, note, True  # True: members are already Rv ids
 
 
@@ -388,9 +420,15 @@ def write_set(key: str, units, bad, gm: GeneMap, premapped: bool = False) -> dic
         genes.update(ids)
         ids.sort(key=gm.order.get)
         rows += [(g, uid, cond) for g in ids]
-    pd.DataFrame(rows, columns=["gene", "operon", "condition"]).to_csv(OUT / f"{key}.tsv", sep="\t", index=False)
-    pd.DataFrame(unmapped, columns=["source_id", "reason"]).to_csv(OUT / f"{key}.unmapped.tsv", sep="\t", index=False)
-    ids_unmapped = sorted({u for u, why in unmapped if "whole unit" not in why and "range" not in why})
+    pd.DataFrame(rows, columns=["gene", "operon", "condition"]).to_csv(
+        OUT / f"{key}.tsv", sep="\t", index=False
+    )
+    pd.DataFrame(unmapped, columns=["source_id", "reason"]).to_csv(
+        OUT / f"{key}.unmapped.tsv", sep="\t", index=False
+    )
+    ids_unmapped = sorted(
+        {u for u, why in unmapped if "whole unit" not in why and "range" not in why}
+    )
     return {"key": key, "units": seen_units, "units_2plus": multi, "genes_covered": len(genes),
             "rows": len(rows), "unmapped_ids": len(ids_unmapped),
             "unmapped_examples": ",".join(ids_unmapped[:8]),
@@ -398,14 +436,22 @@ def write_set(key: str, units, bad, gm: GeneMap, premapped: bool = False) -> dic
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--refresh", action="store_true", help="download again even if files exist")
-    ap.add_argument("--diamond", default=None, help="DIAMOND executable (for the REMap MT-to-Rv mapping)")
+    ap.add_argument(
+        "--diamond", default=None, help="DIAMOND executable (for the REMap MT-to-Rv mapping)"
+    )
     args = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     fetch_all(args.refresh)
     gm = GeneMap(GENES)
-    diamond = args.diamond or shutil.which("diamond") or str(Path.home() / "miniconda3/envs/ocb-tools/bin/diamond")
+    diamond = (
+        args.diamond
+        or shutil.which("diamond")
+        or str(Path.home() / "miniconda3/envs/ocb-tools/bin/diamond")
+    )
     summary = []
     for key, fn in (("roback2007", roback), ("uplekar2013", uplekar), ("remap2016", remap)):
         res = fn(gm, diamond) if key == "remap2016" else fn(gm)

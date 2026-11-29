@@ -21,6 +21,7 @@
   --band: #e3ebf7;
   --band-soft: #eef3fa;
   --unit-fill: #15151a;
+  --tip-bg: rgba(255,255,255,.80);
   --page-bg: #f6f6f8;
   --glass: rgba(255, 255, 255, 0.66);
   --glass-line: rgba(0, 0, 0, 0.10);
@@ -42,6 +43,7 @@
   --band: #46506a;
   --band-soft: #2b3040;
   --unit-fill: #5c6378;
+  --tip-bg: rgba(24,24,29,.82);
   --page-bg: #121216;
   --glass: rgba(32, 32, 38, 0.62);
   --glass-line: rgba(255, 255, 255, 0.12);
@@ -467,3 +469,48 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
   padding: 2px 8px; border-radius: 6px; background: #b2182b; color: #fff;
   font-size: 13px; font-weight: 800; letter-spacing: .04em; cursor: help; }
 :root[data-theme="dark"] .pseudo-badge { background: #e05c6e; color: #1c1c21; }
+
+/* A mouse beside each pair of arrows, its wheel turning the way scrolling moves the view */
+.wheelhint { display: inline-block; vertical-align: middle; margin: 0 7px; overflow: visible; }
+.wheelhint .wh-body { fill: none; stroke: var(--ink-3); stroke-width: 1.6; }
+.wheelhint .wh-track { stroke: var(--ink-3); stroke-width: 1.4; stroke-linecap: round; opacity: .35; }
+.wheelhint .wh-dot { fill: var(--ink-2); }
+#nav:hover .wheelhint .wh-body, .wheelhint.kick .wh-body { stroke: var(--ink-2); }
+#nav:hover .wheelhint .wh-dot, .wheelhint.kick .wh-dot { fill: var(--accent, #1f6fb4); }
+@media (prefers-reduced-motion: no-preference) {
+  .wheelhint.up .wh-dot { animation: wh-up 2.4s ease-in-out infinite; }
+  .wheelhint.down .wh-dot { animation: wh-down 2.4s ease-in-out infinite; }
+  .wheelhint.kick.up .wh-dot { animation: wh-up .34s ease-out 1; }
+  .wheelhint.kick.down .wh-dot { animation: wh-down .34s ease-out 1; }
+}
+@keyframes wh-up {
+  0%, 62%, 100% { transform: translateY(0); opacity: 1; }
+  20% { transform: translateY(-2.6px); opacity: .55; }
+  40% { transform: translateY(2.2px); opacity: .55; }
+}
+@keyframes wh-down {
+  0%, 62%, 100% { transform: translateY(0); opacity: 1; }
+  20% { transform: translateY(2.6px); opacity: .55; }
+  40% { transform: translateY(-2.2px); opacity: .55; }
+}
+
+/* Whole-group switches in the free space under the key and the data switch */
+#quick { position: absolute; top: 108px; left: 22px; right: 16px; display: flex;
+  justify-content: space-between; align-items: flex-start; gap: 10px;
+  pointer-events: none; z-index: 2; }
+#quick .quick-col { display: flex; flex-direction: column; gap: 5px; }
+#quick .quick-col.left { align-items: flex-start; }
+#quick .quick-col.right { align-items: flex-end; }
+#quick .chip { pointer-events: auto; cursor: pointer; font: inherit; font-size: 11px;
+  line-height: 1.5; padding: 3px 10px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--panel); color: var(--ink-2); }
+#quick .chip:hover { color: var(--ink); border-color: var(--ink-3); }
+#quick .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+#quick .chip.reset { pointer-events: auto; color: var(--ink-3); }
+#quick .chip.reset:hover { color: var(--ink); }
+@media (max-width: 760px) { #quick { position: static; margin: 6px 0 2px; } }
+
+/* The hover tip is see-through so the diamonds stay visible under it; the scatter dialog it
+   opens is not, because that is where the data is read. */
+#tip { background: var(--tip-bg); backdrop-filter: saturate(160%) blur(8px);
+  -webkit-backdrop-filter: saturate(160%) blur(8px); }

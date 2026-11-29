@@ -1198,6 +1198,25 @@
    * move the viewBox from one to the other while labels, the center band and the triangle's
    * outline stay put ("pinned"), then draw the new view normally.
    */
+  // Moves asked for while a slide is running are kept, not dropped, so continuous scrolling
+  // glides instead of sticking. Each hop is still a whole number of genes, so the view always
+  // comes to rest on a gene boundary however fast the wheel is turned.
+  let slideQueue = 0;
+  function pumpSlide() {
+    if (sliding || !slideQueue) return;
+    const rep = ref.replicons[state.rep], len = rep.genes.length;
+    let step = Math.max(-HALFV, Math.min(HALFV, slideQueue));
+    slideQueue -= step;
+    let c = state.center + step;
+    if (rep.topology === "linear") {
+      c = Math.max(0, Math.min(len - 1, c));
+      step = c - state.center;
+      if (!step) { slideQueue = 0; return; }
+    } else {
+      c = ((c % len) + len) % len;
+    }
+    slideTo(c, HALFV + step);
+  }
   function slideTo(idx, col) {
     if (sliding) return;
     const d = col - HALFV;
@@ -1223,7 +1242,7 @@
         sv.querySelectorAll(".pin").forEach(function (n) { n.setAttribute("transform", "translate(" + vx + ",0)"); });
       });
       if (t < 1) requestAnimationFrame(frame);
-      else { sliding = false; done(); }
+      else { sliding = false; done(); pumpSlide(); }
     };
     requestAnimationFrame(frame);
   }
@@ -1270,6 +1289,7 @@
       b.disabled = linear && (s < 0 ? state.center === 0 : state.center === rep.genes.length - 1);
     });
     updateOptionsCount();
+    drawQuick();
 
     const svg = document.getElementById("main");
     svg.innerHTML = "";
@@ -2957,13 +2977,13 @@
 
   // ---- Navigation, search and keyboard shortcuts --------------------------------
   function move(step) {
+    if (Math.abs(step) <= HALFV) { slideQueue += step; pumpSlide(); return; }
     const rep = ref.replicons[state.rep], n = rep.genes.length;
     let c = state.center + step;
     c = rep.topology === "linear" ? Math.max(0, Math.min(n - 1, c)) : ((c % n) + n) % n;
     if (c === state.center) return;
-    const d = c - state.center;
-    if (Math.abs(step) <= HALFV && Math.abs(d) === Math.abs(step)) slideTo(c, HALFV + d);
-    else { state.center = c; render(true); }
+    state.center = c;
+    render(true);
   }
   // Hovering or focusing a jump button makes the gene it would center on blink.
   function navTarget(b, on) {
@@ -2972,6 +2992,104 @@
     const n = geneNodes[HALFV + parseInt(b.dataset.step, 10)];
     if (n) n.classList.add("nav-target");
   }
+  // A small mouse beside each pair of arrows, its wheel turning the way that scrolling moves the
+  // view: up to go back, down to go forward. It is the only hint that the figure takes the wheel
+  // at all, so it animates on its own and kicks when the wheel is actually used.
+  function wheelHint(dir) {
+    const g = document.createElementNS(SVGNS, "svg");
+    g.setAttribute("class", "wheelhint " + (dir < 0 ? "up" : "down"));
+    g.setAttribute("viewBox", "0 0 16 24");
+    g.setAttribute("width", "15"); g.setAttribute("height", "22");
+    g.setAttribute("aria-hidden", "true");
+    g.innerHTML =
+      '<rect class="wh-body" x="1.5" y="1.5" width="13" height="21" rx="6.5"></rect>' +
+      '<line class="wh-track" x1="8" y1="5.5" x2="8" y2="11.5"></line>' +
+      '<circle class="wh-dot" cx="8" cy="8.5" r="1.9"></circle>';
+    g.title = dir < 0 ? "Scroll up over the figure to go back"
+                      : "Scroll down over the figure to go forward";  // fmt: skip
+    return g;
+  }
+  function kickWheelHints(n) {
+    const sel = n < 0 ? ".wheelhint.up" : ".wheelhint.down";
+    document.querySelectorAll(sel).forEach(function (h) {
+      h.classList.remove("kick");
+      h.getBoundingClientRect();               // force a reflow so it restarts
+      h.classList.add("kick");
+      // Cleared on a timer, not on animationend: with reduced motion the animation never runs,
+      // and the class would stick and misreport the last direction scrolled.
+      clearTimeout(h._kickT);
+      h._kickT = setTimeout(function () { h.classList.remove("kick"); }, 380);
+    });
+  }
+
+  // Whole groups of marks, switched from the figure itself. Display options still holds the
+  // detail; this is for turning a dense layer on, looking, and turning it off again.
+  function quickGroups() {
+    const g = [];
+    if (D.operon_sets.length) {
+      g.push({ key: "ops", label: "Operons",
+               on: function () { return state.ops.size > 0; },
+               set: function (v) { state.ops = new Set(v ? D.operon_sets.map(function (s) { return s.key; }) : []); } });  // fmt: skip
+    }
+    if (D.site_sets && D.site_sets.length) {
+      g.push({ key: "sites", label: "Promoters and terminators",
+               on: function () { return state.sites.size > 0; },
+               set: function (v) { state.sites = new Set(v ? D.site_sets.map(function (s) { return s.key; }) : []); } });  // fmt: skip
+    }
+    if (jxFeatures.length) {
+      g.push({ key: "jx", label: "Junctions",
+               on: function () { return state.jx.size > 0; },
+               set: function (v) { state.jx = new Set(v ? jxFeatures : []); } });  // fmt: skip
+    }
+    if (REG && REG.sites) {
+      g.push({ key: "tfs", label: "Predicted binding sites",
+               on: function () { return state.tfsites; },
+               set: function (v) { state.tfsites = v; } });  // fmt: skip
+    }
+    return g;
+  }
+  function drawQuick() {
+    const box = document.getElementById("quick");
+    if (!box) return;
+    const groups = quickGroups();
+    if (!groups.length) { box.hidden = true; return; }
+    box.hidden = false;
+    box.innerHTML = "";
+    const chip = function (label, on, title, fn, cls) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip" + (on ? " on" : "") + (cls ? " " + cls : "");
+      if (on !== null) b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.textContent = label;
+      b.title = title;
+      b.addEventListener("click", fn);
+      return b;
+    };
+    // The triangle's apex is at top centre and it widens downward, so the free space on each
+    // side is a wedge that is widest at the top. Longest labels go highest, and the two columns
+    // alternate, so the stacks taper the way the wedges do.
+    const cols = [document.createElement("div"), document.createElement("div")];
+    cols[0].className = "quick-col left";
+    cols[1].className = "quick-col right";
+    groups.slice().sort(function (a, b) { return b.label.length - a.label.length; })
+      .forEach(function (q, i) {
+        const on = q.on();
+        cols[i % 2].appendChild(chip(q.label, on,
+          (on ? "Hide" : "Show") + " " + q.label.toLowerCase() + ". Display options has the detail.",
+          function () { q.set(!q.on()); renderOptions(); render(); }));
+      });  // fmt: skip
+    cols[1].appendChild(chip("Reset", null,
+      "Back to the quiet default: operon predictions only, every other layer off.",
+      function () {
+        const d = defaults();
+        Object.keys(d).forEach(function (k) {
+          if (k !== "rep" && k !== "center" && k !== "dataset") state[k] = d[k];
+        });
+        renderOptions(); render();
+      }, "reset"));
+    box.appendChild(cols[0]); box.appendChild(cols[1]);
+  }
+
   // Scrolling over the figure walks along the chromosome: down goes forward, up goes back.
   // Deltas accumulate and are spent once per frame, so a trackpad's stream of small events
   // moves a gene at a time instead of flinging the view.
@@ -2992,16 +3110,17 @@
         const n = Math.trunc(acc / WHEEL_PX);
         if (!n) return;
         acc -= n * WHEEL_PX;
-        // Jump rather than slide: the slide animation drops the moves that arrive while it
-        // runs, which makes continuous scrolling feel stuck.
-        const rep = ref.replicons[state.rep], len = rep.genes.length;
-        let c = state.center + n;
-        c = rep.topology === "linear" ? Math.max(0, Math.min(len - 1, c)) : ((c % len) + len) % len;
-        if (c === state.center) return;
-        state.center = c;
-        render(true);
+        kickWheelHints(n);
+        slideQueue += n;
+        pumpSlide();
       });
     }, { passive: false });
+  })();
+  (function () {
+    const back = document.querySelector("#nav .navgroup:not(.right)");
+    const fwd = document.querySelector("#nav .navgroup.right");
+    if (back) back.insertBefore(wheelHint(-1), back.firstChild);
+    if (fwd) fwd.appendChild(wheelHint(1));
   })();
   document.querySelectorAll("#nav button").forEach(function (b) {
     b.addEventListener("click", function () { move(parseInt(b.dataset.step, 10)); });

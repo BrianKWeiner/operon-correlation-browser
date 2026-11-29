@@ -669,18 +669,29 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--refresh-search", action="store_true", help="re-run the GEO search")
     ap.add_argument("--max-series", type=int, default=0, help="debug: stop after N series")
-    ap.add_argument("--strains", choices=STRAIN_MODES, default="h37rv",
-                    help="h37rv (default): H37Rv and derived strains only; extended: also "
-                    "CDC1551, Erdman and H37Ra; extended+bcg: also M. bovis BCG and M. bovis")
-    ap.add_argument("--series", default="",
-                    help="only these series: 'GSE1,GSE2' or '@file' with one per line")
-    ap.add_argument("--out-dir", type=Path, default=DATA,
-                    help="output directory (default ./data)")
-    ap.add_argument("--exclude-used", action="append", default=[], metavar="SAMPLES_TSV",
-                    help="treat GSMs used in this samples table as already taken (repeatable)")
-    ap.add_argument("--sample-details", action="store_true",
-                    help="add description, growth and treatment protocol columns "
-                    "to the samples table")
+    ap.add_argument(
+        "--strains",
+        choices=STRAIN_MODES,
+        default="h37rv",
+        help="h37rv (default): H37Rv and derived strains only; extended: also "
+        "CDC1551, Erdman and H37Ra; extended+bcg: also M. bovis BCG and M. bovis",
+    )
+    ap.add_argument(
+        "--series", default="", help="only these series: 'GSE1,GSE2' or '@file' with one per line"
+    )
+    ap.add_argument("--out-dir", type=Path, default=DATA, help="output directory (default ./data)")
+    ap.add_argument(
+        "--exclude-used",
+        action="append",
+        default=[],
+        metavar="SAMPLES_TSV",
+        help="treat GSMs used in this samples table as already taken (repeatable)",
+    )
+    ap.add_argument(
+        "--sample-details",
+        action="store_true",
+        help="add description, growth and treatment protocol columns to the samples table",
+    )
     args = ap.parse_args()
     out_dir = args.out_dir
 
@@ -695,8 +706,7 @@ def main() -> int:
     if args.series:
         wanted = series_list(args.series)
         summaries = [r for r in summaries if r["accession"] in wanted]
-        print(f"restricted to {len(summaries)} of {len(wanted)} requested series",
-              file=sys.stderr)
+        print(f"restricted to {len(summaries)} of {len(wanted)} requested series", file=sys.stderr)
         missing_series(wanted, [r["accession"] for r in summaries], "microarray")
     if args.max_series:
         summaries = summaries[: args.max_series]
@@ -908,7 +918,8 @@ def main() -> int:
                     continue
                 if not usable:
                     r["reason"] = (
-                        "strain is not H37Rv" if args.strains == "h37rv"
+                        "strain is not H37Rv"
+                        if args.strains == "h37rv"
                         else f"strain is not accepted ({strain})"
                     )
                 elif g not in df.columns:
@@ -935,7 +946,9 @@ def main() -> int:
                 # Range check on gene-level values (control spots excluded).
                 flat = block.to_numpy()
                 flat = flat[np.isfinite(flat)]
-                central = float(np.quantile(flat, 0.99) - np.quantile(flat, 0.01)) if flat.size else 0.0
+                central = (
+                    float(np.quantile(flat, 0.99) - np.quantile(flat, 0.01)) if flat.size else 0.0
+                )
                 if central > MAX_CENTRAL_RANGE:
                     problem = (
                         f"implausible range after '{transform}' ({central:.0f} log2 units for the "
@@ -972,7 +985,12 @@ def main() -> int:
                 status, reason = "used", "; ".join(f"{c} {r}" for r, c in reasons.most_common())
                 if n_sentinel:
                     reason = "; ".join(
-                        x for x in (reason, f"{n_sentinel} placeholder values (|log2| > {SENTINEL_LOG2}) blanked") if x
+                        x
+                        for x in (
+                            reason,
+                            f"{n_sentinel} placeholder values (|log2| > {SENTINEL_LOG2}) blanked",
+                        )
+                        if x
                     )
             else:
                 status = "rejected"
