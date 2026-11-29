@@ -1075,7 +1075,14 @@
   function outlineUnitGenes(view, ids, on) {
     const svg = document.getElementById("main");
     svg.querySelectorAll(".unit-arrow").forEach(function (n) { n.remove(); });
+    // The arrow's lower edge would cross the gene symbols, so they drop clear of it while it
+    // is up rather than being half hidden behind it.
+    nameNodes.forEach(function (n) { if (n) n.classList.remove("name-dropped"); });
     if (!on || !triGeom) return;
+    ids.forEach(function (id) {
+      const c = view.colOf.get(id);
+      if (c !== undefined && nameNodes[c]) nameNodes[c].classList.add("name-dropped");
+    });
     const cols = ids.map(function (id) { return view.colOf.get(id); })
       .filter(function (c) { return c !== undefined; });
     if (!cols.length) return;

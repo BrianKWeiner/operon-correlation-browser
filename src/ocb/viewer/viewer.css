@@ -457,3 +457,6 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
 #options-body .opt-row { grid-column: 1 / -1; display: grid;
   grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); gap: 0 12px; align-items: start; }
 @media (max-width: 560px) { #options-body .opt-row { grid-template-columns: 1fr; } }
+/* Gene symbols step down while a whole-unit arrow is drawn over their row */
+.name-dropped { transform: translateY(7px); font-weight: 700; fill: var(--fig-ink); }
+@media (prefers-reduced-motion: no-preference) { .genename { transition: transform .12s; } }
