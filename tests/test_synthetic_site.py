@@ -96,10 +96,13 @@ def test_viewer_switches_dataset(page):
     pg.wait_for_timeout(100)
     before = pg.eval_on_selector_all(".diamond", "ns => ns.map(n => n.getAttribute('fill')).join()")
     pg.click("#options-btn")
-    pg.select_option("select:has(option[value=condition_a])", "condition_a")
+    pg.click("#options-body label.card:has(input[value=condition_a])")
     after = pg.eval_on_selector_all(".diamond", "ns => ns.map(n => n.getAttribute('fill')).join()")
     assert before != after
     assert "ds=condition_a" in pg.evaluate("location.hash")
+    assert pg.locator("#options-body label.card.on:has(input[value=condition_a])").count() == 1
+    pg.keyboard.press("Escape")  # close the options panel
+    assert pg.locator("#options").is_hidden()
     assert errors == []
 
 

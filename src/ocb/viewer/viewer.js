@@ -1007,41 +1007,145 @@
   }
   function setToggle(set, key) { return function (on) { if (on) set.add(key); else set.delete(key); }; }
 
+  // ---- Display options panel ------------------------------------------------
+  // Small inline icons (24 x 24 viewBox) so the panel reads at a glance.
+  const ICONS = {
+    microarray: '<rect x="2" y="2" width="20" height="20" rx="3" fill="#f3f3f3" stroke="#999"/>' +
+      [[6, 6, "#d7301f"], [12, 6, "#fdae61"], [18, 6, "#4575b4"], [6, 12, "#91cf60"], [12, 12, "#d7301f"], [18, 12, "#fee08b"],
+       [6, 18, "#4575b4"], [12, 18, "#91cf60"], [18, 18, "#fdae61"]].map(function (c) { return '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="2.3" fill="' + c[2] + '"/>'; }).join(""),
+    rnaseq: '<line x1="2" y1="20" x2="22" y2="20" stroke="#777" stroke-width="1.5"/>' +
+      [[3, 16, 8, "#2b8cbe"], [7, 12, 9, "#2b8cbe"], [12, 16, 8, "#2b8cbe"], [5, 8, 8, "#7bccc4"], [13, 8, 8, "#7bccc4"], [9, 4, 9, "#a8ddb5"]]
+        .map(function (r) { return '<rect x="' + r[0] + '" y="' + r[1] + '" width="' + r[2] + '" height="2.6" rx="1.3" fill="' + r[3] + '"/>'; }).join(""),
+    combined: '<rect x="2" y="2" width="12" height="12" rx="2" fill="#f3f3f3" stroke="#999"/><circle cx="5.5" cy="5.5" r="1.8" fill="#d7301f"/>' +
+      '<circle cx="10.5" cy="5.5" r="1.8" fill="#4575b4"/><circle cx="5.5" cy="10.5" r="1.8" fill="#91cf60"/><circle cx="10.5" cy="10.5" r="1.8" fill="#fdae61"/>' +
+      '<rect x="10" y="15" width="10" height="2.6" rx="1.3" fill="#2b8cbe"/><rect x="13" y="19" width="9" height="2.6" rx="1.3" fill="#7bccc4"/>' +
+      '<path d="M17 4v8M13 8h8" stroke="#555" stroke-width="2" stroke-linecap="round"/>',
+    data: '<rect x="3" y="12" width="4" height="9" fill="#888"/><rect x="10" y="7" width="4" height="14" fill="#aaa"/><rect x="17" y="3" width="4" height="18" fill="#666"/>',
+    palette: '<path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.6-.9 1.2-1.8-.5-1 .1-2.2 1.3-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10z" fill="#fff" stroke="#777"/>' +
+      '<circle cx="7.5" cy="11" r="1.6" fill="#d7301f"/><circle cx="10" cy="7" r="1.6" fill="#fdae61"/><circle cx="14.5" cy="7" r="1.6" fill="#91cf60"/><circle cx="17" cy="11" r="1.6" fill="#4575b4"/>',
+    flip: '<path d="M4 8h14l-3-3M20 16H6l3 3" fill="none" stroke="#555" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    operon: '<path d="M2 7h6l2 3-2 3H2zM10 7h6l2 3-2 3h-6l2-3z" fill="#9ecae1" stroke="#555" stroke-width="0.8"/><rect x="2" y="17" width="16" height="3" fill="#4d4d4d"/>' +
+      '<path d="M19 7h3v6h-3l1.5-3z" fill="#eee" stroke="#999" stroke-width="0.8"/>',
+    start: '<path d="M5 20V9h11" fill="none" stroke="#1a7a34" stroke-width="2.2"/><path d="M14 5l5 4-5 4z" fill="#1a7a34"/>',
+    end: '<path d="M4 6h16M12 6v14" stroke="#b2182b" stroke-width="2.6" stroke-linecap="round"/>',
+    antisense: '<path d="M3 9h15l-3-3" fill="none" stroke="#666" stroke-width="2" stroke-linecap="round"/><path d="M21 16H6l3 3" fill="none" stroke="#b2182b" stroke-width="2" stroke-linecap="round"/>',
+    flask: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3" fill="#fff" stroke="#666" stroke-width="1.5" stroke-linejoin="round"/><path d="M7.5 15h9l2 4H5.5z" fill="#7bccc4"/>',
+    reset: '<path d="M5 12a7 7 0 1 0 2-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M4 3v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    link: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  };
+  function icon(name, size) {
+    return '<svg class="ico" viewBox="0 0 24 24" width="' + (size || 18) + '" height="' + (size || 18) + '" aria-hidden="true">' + (ICONS[name] || ICONS.data) + "</svg>";
+  }
+  function datasetIcon(d) {
+    const t = (d.key + " " + d.name).toLowerCase();
+    if (/comb|merge|\+/.test(t)) return "combined";
+    if (/rna|seq/.test(t)) return "rnaseq";
+    if (/array|chip/.test(t)) return "microarray";
+    return "data";
+  }
+  function section(parent, title, ic, wide) {
+    const f = document.createElement("fieldset");
+    f.className = "opt-sec" + (wide ? " wide" : "");
+    const lg = document.createElement("legend");
+    lg.innerHTML = icon(ic, 20) + "<span>" + esc(title) + "</span>";
+    f.appendChild(lg); parent.appendChild(f);
+    return f;
+  }
+  /** A row of radio cards: [{value, label, sub, icon (html)}]. */
+  function cards(parent, name, items, value, onChange, compact) {
+    const row = document.createElement("div"); row.className = "cards" + (compact ? " compact" : ""); row.setAttribute("role", "radiogroup");
+    items.forEach(function (it) {
+      const l = document.createElement("label"); l.className = "card" + (it.value === value ? " on" : "");
+      const i = document.createElement("input"); i.type = "radio"; i.name = name; i.value = it.value; i.checked = it.value === value;
+      i.addEventListener("change", function () { if (i.checked) { onChange(it.value); renderOptions(); render(); } });
+      l.appendChild(i);
+      const v = document.createElement("span"); v.className = "card-body";
+      v.innerHTML = '<span class="card-ico">' + it.icon + '</span><span class="card-txt"><b>' + esc(it.label) + "</b>" +
+        (it.sub ? "<small>" + esc(it.sub) + "</small>" : "") + "</span>";
+      l.appendChild(v); row.appendChild(l);
+    });
+    parent.appendChild(row);
+  }
+  /** A checkbox row with an icon and an optional link. */
+  function toggle(parent, label, checked, onChange, ic, href, title) {
+    const l = document.createElement("label"); l.className = "tog";
+    const i = document.createElement("input"); i.type = "checkbox"; i.checked = checked;
+    i.addEventListener("change", function () { onChange(i.checked); renderOptions(); render(); });
+    l.appendChild(i);
+    const t = document.createElement("span"); t.className = "tog-txt";
+    t.innerHTML = (ic ? icon(ic, 16) : "") + "<span>" + esc(label) + "</span>";
+    l.appendChild(t);
+    if (title) l.title = title;
+    parent.appendChild(l);
+    if (href) {
+      const a = document.createElement("a"); a.href = href; a.target = "_blank"; a.rel = "noopener"; a.className = "tog-link";
+      a.innerHTML = icon("link", 12); a.title = "Open the publication"; a.setAttribute("aria-label", label + ": open the publication");
+      t.appendChild(a);
+    }
+    return i;
+  }
+  function rampSwatch(key) {
+    const stops = RAMPS[key].map(function (s) { return s[1] + " " + Math.round(100 * s[0]) + "%"; }).join(",");
+    return '<span class="ramp-sw" style="background:linear-gradient(90deg,' + stops + ')"></span>';
+  }
+  function placementIcon(kind) {
+    const gene = '<path d="M2 11h5l1.5 2-1.5 2H2zM9 11h5l1.5 2-1.5 2H9zM16 11h5l1.5 2-1.5 2h-5z" fill="#9ecae1" stroke="#666" stroke-width="0.6"/>';
+    const bar = function (y) { return '<rect x="3" y="' + y + '" width="15" height="2.4" fill="#4d4d4d"/><rect x="9" y="' + (y + 3.2) + '" width="13" height="2.4" fill="#a3a3a3"/>'; };
+    const body = kind === "above" ? bar(3) + gene : kind === "below" ? gene + bar(17) :
+      '<rect x="3" y="5" width="15" height="2.4" fill="#4d4d4d"/>' + gene + '<rect x="9" y="18" width="13" height="2.4" fill="#a3a3a3"/>';
+    return '<svg class="ico" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">' + body + "</svg>";
+  }
+
   function renderOptions() {
     const body = document.getElementById("options-body");
     body.innerHTML = "";
-    const other = fieldset(body, "Display");
-    if (D.correlations.datasets.length > 1) {
-      select(other, "Expression data", D.correlations.datasets.map(function (d) {
-        return [d.key, d.name + (d.samples ? " (" + d.samples + " samples)" : "")];
-      }), state.dataset || D.correlations.default, function (v) { state.dataset = v; });
+    const sets = D.correlations.datasets;
+    if (sets.length > 1) {
+      cards(section(body, "Expression data", "data", true), "opt-ds", sets.map(function (d) {
+        return { value: d.key, label: d.short_name || d.name, sub: d.samples ? d.samples.toLocaleString() + " samples" : "", icon: icon(datasetIcon(d), 26) };
+      }), (sets.find(function (d) { return d.key === state.dataset; }) || sets.find(function (d) { return d.key === D.correlations.default; }) || sets[0]).key,
+      function (v) { state.dataset = v; });
     }
-    select(other, "Color scale", [["original", "original (rainbow)"], ["diverging", "color-blind safe (blue–white–red)"]],
-      state.ramp, function (v) { state.ramp = v; });
-    checkbox(other, "Reverse comparison rows to match reference orientation", state.flip, function (v) { state.flip = v; });
+    cards(section(body, "Colors", "palette", true), "opt-ramp", [
+      { value: "original", label: "Original", sub: "rainbow, as in 2007", icon: rampSwatch("original") },
+      { value: "diverging", label: "Color-blind safe", sub: "blue–white–red", icon: rampSwatch("diverging") },
+    ], state.ramp, function (v) { state.ramp = v; });
     if (D.operon_sets.length) {
-      const ops = fieldset(body, "Operon predictions");
+      const ops = section(body, "Operon predictions", "operon");
       D.operon_sets.forEach(function (s) {
-        checkbox(ops, s.name + (s.kind === "builtin" ? " (heuristic)" : ""), state.ops.has(s.key), setToggle(state.ops, s.key));
+        toggle(ops, s.name + (s.kind === "builtin" ? " (heuristic)" : ""), state.ops.has(s.key), setToggle(state.ops, s.key), null, s.url, s.source);
       });
-      select(ops, "Tracks", [["below", "all below genes"], ["split", "split above and below"], ["above", "all above genes"]],
-        state.tracks, function (v) { state.tracks = v; });
+      const pl = document.createElement("div"); pl.className = "sub-h"; pl.textContent = "Bars go"; ops.appendChild(pl);
+      cards(ops, "opt-tracks", [
+        { value: "below", label: "Below", icon: placementIcon("below") },
+        { value: "split", label: "Split", icon: placementIcon("split") },
+        { value: "above", label: "Above", icon: placementIcon("above") },
+      ], state.tracks, function (v) { state.tracks = v; }, true);
     }
+    const rel = section(body, "Related genomes", "flip");
+    toggle(rel, "Flip rows to match the reference's direction", state.flip, function (v) { state.flip = v; }, null, null,
+      "Reverse a comparison row when its region lies on the opposite strand");
     if (D.site_sets.length) {
-      const sites = fieldset(body, "Promoters and terminators (off by default)");
-      D.site_sets.forEach(function (s) { checkbox(sites, s.name, state.sites.has(s.key), setToggle(state.sites, s.key)); });
-      checkbox(sites, "Start sites", state.starts, function (v) { state.starts = v; });
-      checkbox(sites, "Mapped 3' ends", state.ends, function (v) { state.ends = v; });
-      checkbox(sites, "Antisense sites", state.antisense, function (v) { state.antisense = v; });
-    }
-    if (siteConditions.size) {
-      const conds = fieldset(body, "Site conditions");
-      Array.from(siteConditions).sort().forEach(function (c) { checkbox(conds, c, state.conds.has(c), setToggle(state.conds, c)); });
+      const sites = section(body, "Promoters and terminators", "flask", true);
+      const note = document.createElement("p"); note.className = "sub-note";
+      note.textContent = "Off by default: they are dense. Turn on a map, then choose which marks to show.";
+      sites.appendChild(note);
+      const cols = document.createElement("div"); cols.className = "two"; sites.appendChild(cols);
+      const left = document.createElement("div"), right = document.createElement("div");
+      cols.appendChild(left); cols.appendChild(right);
+      D.site_sets.forEach(function (s) { toggle(left, s.name, state.sites.has(s.key), setToggle(state.sites, s.key), null, s.url, s.source); });
+      toggle(right, "Start sites", state.starts, function (v) { state.starts = v; }, "start");
+      toggle(right, "Mapped 3' ends", state.ends, function (v) { state.ends = v; }, "end");
+      toggle(right, "Antisense sites", state.antisense, function (v) { state.antisense = v; }, "antisense");
+      if (siteConditions.size) {
+        const ch = document.createElement("div"); ch.className = "sub-h"; ch.textContent = "Conditions"; right.appendChild(ch);
+        Array.from(siteConditions).sort().forEach(function (c) { toggle(right, c, state.conds.has(c), setToggle(state.conds, c)); });
+      }
     }
     const act = document.createElement("div");
     act.className = "row-actions";
     const reset = document.createElement("button");
-    reset.type = "button"; reset.className = "btn outline small"; reset.textContent = "Reset display options";
+    reset.type = "button"; reset.className = "btn outline small"; reset.innerHTML = icon("reset", 14) + " Reset display options";
     reset.addEventListener("click", function () {
       const keep = { rep: state.rep, center: state.center };
       Object.assign(state, defaults(), keep);
@@ -1280,7 +1384,8 @@
     const svg = el("svg", { width: W, height: H, class: "scatter-svg", role: "img" });
     wrap.appendChild(svg);
     const legend = document.createElement("div"); legend.className = "scatter-legend"; wrap.appendChild(legend);
-    const note = document.createElement("p"); note.className = "scatter-note"; body.appendChild(note);
+    legend.style.minHeight = H + "px"; // the class list spans the full height of the plot
+    const note = document.createElement("div"); note.className = "scatter-notes"; body.appendChild(note);
     const rAll = pearson(x, y, ok);
     svg.setAttribute("aria-label", "Scatter plot of " + ga.id + " against " + gb.id + " across " + nOk + " samples, r = " + (rAll === null ? "n/a" : rAll.toFixed(2)));
 
@@ -1345,7 +1450,7 @@
     let fmin = 0;
     rows.forEach(function (row) { if (row.ci) fmin = Math.min(fmin, row.ci[0]); });
     fmin = Math.floor(fmin * 5) / 5;
-    const FW = 140, fx = function (v) { return 12 + (v - fmin) / (1 - fmin) * (FW - 18); };
+    const FW = 170, fx = function (v) { return 12 + (v - fmin) / (1 - fmin) * (FW - 18); };
     const head = document.createElement("div"); head.className = "legend-head";
     const axis = el("svg", { width: FW, height: 14 });
     [fmin, 0, 0.5, 1].filter(function (v, i, a) { return a.indexOf(v) === i; }).forEach(function (v) {
@@ -1355,26 +1460,32 @@
     head.innerHTML = "<span></span><span>Condition class</span><span class='num'>n</span><span class='num'>r</span><span class='num' title='Class r compared with r in all other samples; block permutation test, BH-adjusted'>vs rest</span>";
     head.appendChild(axis);
     if (drv) {
-      const sum = document.createElement("p"); sum.className = "drivers";
+      const sum = document.createElement("div"); sum.className = "drivers";
       const up = rows.filter(function (r) { return r.t && r.t.q < 0.05 && r.t.d > 0; })
         .sort(function (a, b) { return (b.t.covShare || 0) - (a.t.covShare || 0); });
       const down = rows.filter(function (r) { return r.t && r.t.q < 0.05 && r.t.d < 0; });
       const pct = function (v) { return Math.round(100 * v) + "%"; };
+      const names = function (rs) { return rs.map(function (r) { return esc(r.name); }).join(", "); };
+      const items = [];
       if (up.length) {
         const r0 = up[0];
-        sum.innerHTML = "<b>Strongest in " + esc(r0.name) + "</b> (exploratory): typical within-series r = " + r0.t.rBlocks.toFixed(2) + " across its " + r0.t.blocks +
-          " series vs " + r0.t.rRest.toFixed(2) + " in other series (q = " + r0.t.q.toPrecision(2) + ")" +
-          (rAll !== null && rAll > 0.2 && r0.t.covShare > 0 ? "; " + pct(r0.t.covShare) + " of the covariance from " + pct(r0.n / nOk) + " of the samples." : ".") +
-          (up.length > 1 ? " Also stronger in: " + up.slice(1).map(function (r) { return esc(r.name); }).join(", ") + "." : "") +
-          (down.length ? " Weaker in: " + down.map(function (r) { return esc(r.name); }).join(", ") + "." : "");
+        sum.innerHTML = "<b>Strongest in " + esc(r0.name) + "</b> <span class='dim'>(exploratory)</span>";
+        items.push("Within-series r " + r0.t.rBlocks.toFixed(2) + " in its " + r0.t.blocks + " series vs " + r0.t.rRest.toFixed(2) +
+          " elsewhere (q = " + r0.t.q.toPrecision(2) + ")");
+        if (rAll !== null && rAll > 0.2 && r0.t.covShare > 0) items.push(pct(r0.t.covShare) + " of the covariance from " + pct(r0.n / nOk) + " of the samples");
+        if (up.length > 1) items.push("Also stronger in: " + names(up.slice(1)));
+        if (down.length) items.push("Weaker in: " + names(down));
       } else if (down.length) {
-        sum.innerHTML = "<b>No class is stronger than the rest.</b> Weaker (exploratory) in: " + down.map(function (r) { return esc(r.name); }).join(", ") + ".";
+        sum.innerHTML = "<b>No class is stronger than the rest</b> <span class='dim'>(exploratory)</span>";
+        items.push("Weaker in: " + names(down));
       } else {
-        sum.innerHTML = "<b>No condition class differs from the rest</b> for this pair.";
+        sum.innerHTML = "<b>No condition class differs from the rest</b> for this pair";
       }
+      if (items.length) sum.innerHTML += "<ul>" + items.map(function (t) { return "<li>" + t + "</li>"; }).join("") + "</ul>";
       legend.appendChild(sum);
     }
     legend.appendChild(head);
+    const rowBox = document.createElement("div"); rowBox.className = "legend-rows"; legend.appendChild(rowBox);
     rows.forEach(function (row) {
       const item = document.createElement("button");
       item.type = "button"; item.className = "legend-row" + (row.n < 20 ? " small-n" : "");
@@ -1389,33 +1500,48 @@
           " in other series; permutation p = " + row.t.p.toPrecision(2) + ", BH q = " + row.t.q.toPrecision(2) +
           (row.t.covShare !== null ? "\n" + Math.round(100 * row.t.covShare) + "% of the covariance from " + Math.round(100 * row.n / nOk) + "% of the samples" : "");
       }
-      const f = el("svg", { width: FW, height: 14, "aria-hidden": "true" });
-      el("line", { x1: fx(0), x2: fx(0), y1: 0, y2: 14, stroke: "#ccc" }, f);
-      if (rAll !== null) el("line", { x1: fx(rAll), x2: fx(rAll), y1: 0, y2: 14, stroke: "#999", "stroke-dasharray": "2,2" }, f);
+      const f = el("svg", { width: FW, height: 16, "aria-hidden": "true" });
+      el("line", { x1: fx(0), x2: fx(0), y1: 0, y2: 16, stroke: "#ccc" }, f);
+      if (rAll !== null) el("line", { x1: fx(rAll), x2: fx(rAll), y1: 0, y2: 16, stroke: "#999", "stroke-dasharray": "2,2" }, f);
       if (row.ci) {
-        el("line", { x1: fx(row.ci[0]), x2: fx(row.ci[1]), y1: 7, y2: 7, stroke: "#444", "stroke-width": 1.5 }, f);
-        el("circle", { cx: fx(row.r), cy: 7, r: 3.5, fill: colors[row.k], stroke: "#333", "stroke-width": 0.8 }, f);
+        el("line", { x1: fx(row.ci[0]), x2: fx(row.ci[1]), y1: 8, y2: 8, stroke: "#444", "stroke-width": 1.5 }, f);
+        el("circle", { cx: fx(row.r), cy: 8, r: 4, fill: colors[row.k], stroke: "#333", "stroke-width": 0.8 }, f);
       }
       item.appendChild(f);
       item.addEventListener("click", function () {
         if (selected.has(row.k)) selected.delete(row.k); else selected.add(row.k);
         draw();
       });
-      legend.appendChild(item);
+      rowBox.appendChild(item);
     });
     const acts = document.createElement("div"); acts.className = "legend-actions";
     const clear = document.createElement("button");
     clear.type = "button"; clear.className = "btn outline small"; clear.textContent = "Show all classes";
     clear.addEventListener("click", function () { selected.clear(); draw(); });
     acts.appendChild(clear);
-    acts.appendChild(document.createTextNode("Click classes to highlight them; the rest turn grey. Bars: 95% interval; dashed line: r over all samples."));
+    acts.appendChild(document.createTextNode("Click a class to highlight it"));
     legend.appendChild(acts);
-    note.textContent = nOk.toLocaleString() + " of " + meta.ids.length.toLocaleString() + " samples have values for both genes; r recomputed from the stored 8-bit values = " +
-      (rAll === null ? "n/a" : rAll.toFixed(3)) + ". Values are as used for the correlation (" + (set.source || set.name) + "). Grey rows: fewer than 20 samples, wide interval." +
-      (drv ? " \u25b2/\u25bc: class r higher/lower than in all other samples; * q < 0.05, ** < 0.01, *** < 0.001, ns not significant. " +
-        "Test: each block of at least " + BLOCK_MIN + " samples sharing a GEO series and class gives one within-series r (" + drv.nBlocks +
-        " blocks here); class labels permuted among blocks, " + drv.nPerm + " permutations, Benjamini-Hochberg across the classes of this pair only. Exploratory: browsing many pairs turns up chance hits " +
-        "(about 1 pair in 20 among random gene pairs), so treat a star as a lead to check, not a finding." : "");
+
+    // Key to the figure: short bullets, with the test's method folded away.
+    const li = function (t) { return "<li>" + t + "</li>"; };
+    let keyHtml = "<ul class='key'>" +
+      li("<b>" + nOk.toLocaleString() + "</b> of " + meta.ids.length.toLocaleString() + " samples have both genes; r = " + (rAll === null ? "n/a" : rAll.toFixed(3)) +
+        " <span class='dim'>(from stored 8-bit values)</span>") +
+      li("Each point is one sample, z-scored per gene within its GEO series") +
+      li("Bars: 95% interval of r; dashed line: r over all samples") +
+      li("Grey rows: fewer than 20 samples, so wide intervals") +
+      (drv ? li("<b>\u25b2/\u25bc vs rest</b>: class r higher or lower than in the other samples") +
+        li("<b>*</b> q &lt; 0.05, <b>**</b> &lt; 0.01, <b>***</b> &lt; 0.001; ns: not significant") : "") +
+      "</ul>";
+    if (drv) {
+      keyHtml += "<details class='method'><summary>How the vs-rest test works</summary><ul class='key'>" +
+        li("One within-series r per block: \u2265 " + BLOCK_MIN + " samples sharing a GEO series and class (" + drv.nBlocks + " blocks here)") +
+        li("Class labels permuted among blocks, " + drv.nPerm.toLocaleString() + " times; Benjamini-Hochberg across this pair's classes") +
+        li("Exploratory: about 1 random gene pair in 20 gets a star, so a star is a lead to check, not a finding") +
+        "</ul></details>";
+    }
+    keyHtml += "<p class='source dim'>Source: " + esc(set.source || set.name) + "</p>";
+    note.innerHTML = keyHtml;
     draw();
   }
   dlg.addEventListener("close", function () {
