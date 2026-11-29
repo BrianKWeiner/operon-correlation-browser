@@ -76,7 +76,12 @@ The sections below explain [what the picture shows](#reading-the-picture) and [w
 - **The gene row** shows the reference genome in order, with gene symbols underneath. Arrows point in the direction of transcription.
 - **The genome bar** above the figure is the whole replicon from left to right, with a megabase scale and a red caret at the centered gene. Colored markers above the track mark runs of neighboring genes in the same broad class: ribosomal proteins, amino acid biosynthesis, energy, Mce transporters, ESX secretion, polyketide and lipid biosynthesis, PE/PPE and toxin-antitoxin in the tuberculosis build. Click a marker to jump to the middle of that group, or anywhere else on the bar to jump to the nearest gene. The classes are declared in the config (`gene_classes:`) as name and product patterns, so any organism can have its own.
 - **Genes a data set never measured** are named rather than left blank. In the tuberculosis build the tRNA, rRNA and ncRNA genes carry no values in either compendium, so their diamonds say so ("Rvnt43 *argU* (tRNA) is not measured in RNA-seq") and clicking one reports missing data instead of drawing empty axes.
-- **Scrolling** over the figure walks along the chromosome: down goes forward, up goes back.
+- **Scrolling** over the figure walks along the chromosome: down goes forward, up goes back. A
+  small mouse beside the inner end of each pair of arrows shows which way its wheel turns, and the
+  arrows pointing that way light up as you scroll.
+- **Group switches** sit in the white space either side of the triangle: one per layer (operons,
+  promoters and terminators, junctions, predicted binding sites) plus a reset on each side that
+  returns to the quiet default of operon predictions only.
 - **Pseudogenes** carry a badge next to their locus tag, both in the gene dialog and in the
   missing-data callout, since an Rv number the annotation tags `/pseudo`, or keeps as a bare gene
   entry with no coding sequence, often has nothing for an expression study to measure.

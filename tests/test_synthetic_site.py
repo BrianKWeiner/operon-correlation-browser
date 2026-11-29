@@ -674,4 +674,31 @@ def test_viewer_wheel_hints_next_to_the_arrows(page):
     )
     assert any("down" in c and "kick" in c for c in cls), f"down hint should kick: {cls}"
     assert not any("up" in c and "kick" in c for c in cls), f"up hint should not: {cls}"
+    lit = pg.evaluate("[...document.querySelectorAll('#nav .btn.lit')].map(b => b.dataset.step)")
+    assert lit and all(int(v) > 0 for v in lit), f"forward arrows should light: {lit}"
+    assert not errors
+
+
+def test_viewer_quick_chips_stay_out_of_the_figure(page):
+    """The group chips sit in the white wedges: never over a diamond, the key or the data
+    switch, and lined up with the figure's own left and right margins."""
+    pg, errors = page
+    if pg.locator("#quick .chip").count() == 0:
+        pytest.skip("this fixture has no switchable groups")
+    bad = pg.evaluate(
+        """() => {
+      const bad = [], chips = [...document.querySelectorAll('#quick .chip')];
+      const hit = (a, r) => a.left < r.right - 0.5 && a.right > r.left + 0.5 &&
+                            a.top < r.bottom - 0.5 && a.bottom > r.top + 0.5;
+      const others = [...document.querySelectorAll('#main .diamond'),
+                      document.getElementById('ds-switch'),
+                      document.querySelector('#main .keycap')].filter(Boolean);
+      for (const c of chips) { const a = c.getBoundingClientRect();
+        for (const o of others) {
+          if (hit(a, o.getBoundingClientRect())) { bad.push(c.textContent); break } } }
+      return bad }"""
+    )
+    assert bad == [], f"chips overlapping the figure: {bad}"
+    resets = pg.locator("#quick .chip.reset")
+    assert resets.count() == 2, "a reset on each side"
     assert not errors

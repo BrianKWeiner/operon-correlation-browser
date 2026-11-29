@@ -273,9 +273,16 @@
         html: "This bar is the whole chromosome. The red caret marks the genes on screen, and "
           + "the coloured marks are groups of neighbouring genes of one kind. Click a mark to "
           + "jump to it, or anywhere else to go to the nearest gene." },
-      { el: "#nav", title: "Moving about",
-        html: "Step along the chromosome, or type a gene name, an Rv number or a product "
-          + "(\"ATP synthase\") in the search box. Clicking any gene centres on it." },
+      { el: "#nav .navgroup:not(.right)", title: "Going back",
+        html: "These step back along the chromosome, by one gene, five or ten. "
+          + "<b>Scrolling up anywhere over the figure does the same thing</b>, which is the "
+          + "quickest way to walk a neighbourhood; the little mouse beside the arrows shows "
+          + "which way its wheel turns." },
+      { el: "#nav .navgroup.right", title: "Going forward",
+        html: "The mirror image: forward by one, five or ten, or <b>scroll down over the "
+          + "figure</b>. The arrows light up in the direction you are scrolling. You can also "
+          + "click any gene to centre on it, or type a gene name, an Rv number or a product "
+          + "(\"ATP synthase\") in the search box." },
       { el: "#ds-switch", title: "Which data",
         html: "The same genes, measured three ways: RNA-seq, microarrays, or both pooled. "
           + "Switching here redraws every diamond, so you can see which results survive a "
@@ -355,6 +362,8 @@
     const btn = document.getElementById("tour-btn");
     if (!btn) return;
     btn.addEventListener("click", function () { tourShow(0); });
+    const inline = document.getElementById("explain-tour");
+    if (inline) inline.addEventListener("click", function () { tourShow(0); });
     document.getElementById("tour-next").addEventListener("click", function () { tourShow(tourAt + 1); });
     document.getElementById("tour-back").addEventListener("click", function () { tourShow(tourAt - 1); });
     document.getElementById("tour-end").addEventListener("click", tourEnd);
@@ -1198,25 +1207,6 @@
    * move the viewBox from one to the other while labels, the center band and the triangle's
    * outline stay put ("pinned"), then draw the new view normally.
    */
-  // Moves asked for while a slide is running are kept, not dropped, so continuous scrolling
-  // glides instead of sticking. Each hop is still a whole number of genes, so the view always
-  // comes to rest on a gene boundary however fast the wheel is turned.
-  let slideQueue = 0;
-  function pumpSlide() {
-    if (sliding || !slideQueue) return;
-    const rep = ref.replicons[state.rep], len = rep.genes.length;
-    let step = Math.max(-HALFV, Math.min(HALFV, slideQueue));
-    slideQueue -= step;
-    let c = state.center + step;
-    if (rep.topology === "linear") {
-      c = Math.max(0, Math.min(len - 1, c));
-      step = c - state.center;
-      if (!step) { slideQueue = 0; return; }
-    } else {
-      c = ((c % len) + len) % len;
-    }
-    slideTo(c, HALFV + step);
-  }
   function slideTo(idx, col) {
     if (sliding) return;
     const d = col - HALFV;
@@ -1242,7 +1232,7 @@
         sv.querySelectorAll(".pin").forEach(function (n) { n.setAttribute("transform", "translate(" + vx + ",0)"); });
       });
       if (t < 1) requestAnimationFrame(frame);
-      else { sliding = false; done(); pumpSlide(); }
+      else { sliding = false; done(); }
     };
     requestAnimationFrame(frame);
   }
@@ -1755,7 +1745,8 @@
   function drawKey(svg, top, bottom) {
     // Sits a row below the navigation arrows, in black the triangle never reaches.
     const x = X0 + 30, w = 220, h = 10, y = top + 84;
-    const cap = el("text", { x: x, y: y - 6, fill: "var(--fig-ink)", "font-size": 11, "font-weight": "bold" }, svg);
+    const cap = el("text", { x: x, y: y - 6, fill: "var(--fig-ink)", "font-size": 11,
+                             "font-weight": "bold", class: "keycap" }, svg);  // fmt: skip
     cap.textContent = residMode() ? "Correlation vs typical" : "Pearson r";
     if (residMode()) { const tt = el("title", {}, cap); tt.textContent = "r minus the median r of pairs at the same spacing (genes apart, orientation and, for neighbors, gap)"; }
     const n = corrSet.samples ? ", " + corrSet.samples.toLocaleString() + " samples" : "";
@@ -2977,13 +2968,13 @@
 
   // ---- Navigation, search and keyboard shortcuts --------------------------------
   function move(step) {
-    if (Math.abs(step) <= HALFV) { slideQueue += step; pumpSlide(); return; }
     const rep = ref.replicons[state.rep], n = rep.genes.length;
     let c = state.center + step;
     c = rep.topology === "linear" ? Math.max(0, Math.min(n - 1, c)) : ((c % n) + n) % n;
     if (c === state.center) return;
-    state.center = c;
-    render(true);
+    const d = c - state.center;
+    if (Math.abs(step) <= HALFV && Math.abs(d) === Math.abs(step)) slideTo(c, HALFV + d);
+    else { state.center = c; render(true); }
   }
   // Hovering or focusing a jump button makes the gene it would center on blink.
   function navTarget(b, on) {
@@ -3010,6 +3001,14 @@
     return g;
   }
   function kickWheelHints(n) {
+    document.querySelectorAll("#nav .btn.navarrow").forEach(function (b) {
+      const s = parseInt(b.dataset.step, 10);
+      if (s > 0 === n > 0) {
+        b.classList.add("lit");
+        clearTimeout(b._litT);
+        b._litT = setTimeout(function () { b.classList.remove("lit"); }, 380);
+      }
+    });
     const sel = n < 0 ? ".wheelhint.up" : ".wheelhint.down";
     document.querySelectorAll(sel).forEach(function (h) {
       h.classList.remove("kick");
@@ -3078,16 +3077,70 @@
           (on ? "Hide" : "Show") + " " + q.label.toLowerCase() + ". Display options has the detail.",
           function () { q.set(!q.on()); renderOptions(); render(); }));
       });  // fmt: skip
-    cols[1].appendChild(chip("Reset", null,
-      "Back to the quiet default: operon predictions only, every other layer off.",
-      function () {
-        const d = defaults();
-        Object.keys(d).forEach(function (k) {
-          if (k !== "rep" && k !== "center" && k !== "dataset") state[k] = d[k];
-        });
-        renderOptions(); render();
-      }, "reset"));
+    const doReset = function () {
+      const d = defaults();
+      Object.keys(d).forEach(function (k) {
+        if (k !== "rep" && k !== "center" && k !== "dataset") state[k] = d[k];
+      });
+      renderOptions(); render();
+    };
+    const resetTitle = "Back to the quiet default: operon predictions only, every other layer off.";
+    cols[0].appendChild(chip("Reset", null, resetTitle, doReset, "reset"));
+    cols[1].appendChild(chip("Reset", null, resetTitle, doReset, "reset"));
     box.appendChild(cols[0]); box.appendChild(cols[1]);
+    // Placed after the frame settles: the key and the data switch are drawn in the same pass,
+    // so their boxes are not final yet when this runs.
+    requestAnimationFrame(function () { placeQuick(box); });
+  }
+  /**
+   * Line the two columns up with the figure's own margins and drop them below the key and the
+   * data switch, measured rather than guessed so they cannot creep back over either.
+   */
+  let quickRO = null;
+  function placeQuick(box) {
+    const fig = document.getElementById("figure");
+    if (!fig) return;
+    if (!quickRO && window.ResizeObserver) {
+      quickRO = new ResizeObserver(function () { placeQuick(box); });
+      quickRO.observe(fig);
+    }
+    const f = fig.getBoundingClientRect();
+    const cap = document.querySelector("#main .keycap");
+    const ds = document.getElementById("ds-switch");
+    const nav = document.getElementById("nav");
+    let top = nav ? nav.getBoundingClientRect().bottom - f.top + 8 : 108;
+    if (cap) {
+      const r = cap.getBoundingClientRect();
+      box.style.left = Math.max(0, r.left - f.left) + "px";
+      top = Math.max(top, r.bottom - f.top + 26);          // clear the ramp and its ticks
+    }
+    if (ds && !ds.hidden) {
+      const r = ds.getBoundingClientRect();
+      box.style.right = Math.max(0, f.right - r.right) + "px";
+      top = Math.max(top, r.bottom - f.top + 10);
+    }
+    box.style.top = Math.round(top) + "px";
+    // Each row is capped to the wedge actually free beside the triangle at its own height,
+    // measured off the drawn diamonds, so a long label wraps instead of covering data.
+    const dias = Array.prototype.slice.call(document.querySelectorAll("#main .diamond"))
+      .map(function (d) { return d.getBoundingClientRect(); });  // fmt: skip
+    if (!dias.length) return;
+    box.querySelectorAll(".quick-col").forEach(function (col) {
+      const right = col.classList.contains("right");
+      Array.prototype.forEach.call(col.children, function (c) {
+        c.style.maxWidth = "";
+        const a = c.getBoundingClientRect();
+        let edge = right ? -Infinity : Infinity;
+        dias.forEach(function (r) {
+          if (a.top < r.bottom && a.bottom > r.top) {
+            edge = right ? Math.max(edge, r.right) : Math.min(edge, r.left);
+          }
+        });
+        if (!isFinite(edge)) return;
+        const room = (right ? f.right - edge : edge - f.left) - 14;
+        if (room > 40) c.style.maxWidth = Math.round(room) + "px";
+      });
+    });
   }
 
   // Scrolling over the figure walks along the chromosome: down goes forward, up goes back.
@@ -3111,16 +3164,21 @@
         if (!n) return;
         acc -= n * WHEEL_PX;
         kickWheelHints(n);
-        slideQueue += n;
-        pumpSlide();
+        // A direct jump, not a chained slide: queued slides chase each other and read as jerky.
+        const rep = ref.replicons[state.rep], len = rep.genes.length;
+        let c = state.center + n;
+        c = rep.topology === "linear" ? Math.max(0, Math.min(len - 1, c)) : ((c % len) + len) % len;
+        if (c === state.center) return;
+        state.center = c;
+        render(true);
       });
     }, { passive: false });
   })();
   (function () {
     const back = document.querySelector("#nav .navgroup:not(.right)");
     const fwd = document.querySelector("#nav .navgroup.right");
-    if (back) back.insertBefore(wheelHint(-1), back.firstChild);
-    if (fwd) fwd.appendChild(wheelHint(1));
+    if (back) back.appendChild(wheelHint(-1));                 // inner end of the back group
+    if (fwd) fwd.insertBefore(wheelHint(1), fwd.firstChild);   // inner end of the forward group
   })();
   document.querySelectorAll("#nav button").forEach(function (b) {
     b.addEventListener("click", function () { move(parseInt(b.dataset.step, 10)); });

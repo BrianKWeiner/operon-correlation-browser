@@ -475,11 +475,9 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
 .wheelhint .wh-body { fill: none; stroke: var(--ink-3); stroke-width: 1.6; }
 .wheelhint .wh-track { stroke: var(--ink-3); stroke-width: 1.4; stroke-linecap: round; opacity: .35; }
 .wheelhint .wh-dot { fill: var(--ink-2); }
-#nav:hover .wheelhint .wh-body, .wheelhint.kick .wh-body { stroke: var(--ink-2); }
-#nav:hover .wheelhint .wh-dot, .wheelhint.kick .wh-dot { fill: var(--accent, #1f6fb4); }
+.wheelhint.kick .wh-body { stroke: var(--ink-2); }
+.wheelhint.kick .wh-dot { fill: var(--accent); }
 @media (prefers-reduced-motion: no-preference) {
-  .wheelhint.up .wh-dot { animation: wh-up 2.4s ease-in-out infinite; }
-  .wheelhint.down .wh-dot { animation: wh-down 2.4s ease-in-out infinite; }
   .wheelhint.kick.up .wh-dot { animation: wh-up .34s ease-out 1; }
   .wheelhint.kick.down .wh-dot { animation: wh-down .34s ease-out 1; }
 }
@@ -502,7 +500,8 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
 #quick .quick-col.left { align-items: flex-start; }
 #quick .quick-col.right { align-items: flex-end; }
 #quick .chip { pointer-events: auto; cursor: pointer; font: inherit; font-size: 11px;
-  line-height: 1.5; padding: 3px 10px; border-radius: 999px;
+  line-height: 1.4; padding: 3px 10px; border-radius: 12px; text-align: left;
+  white-space: normal; overflow-wrap: break-word;
   border: 1px solid var(--line); background: var(--panel); color: var(--ink-2); }
 #quick .chip:hover { color: var(--ink); border-color: var(--ink-3); }
 #quick .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -514,3 +513,10 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
    opens is not, because that is where the data is read. */
 #tip { background: var(--tip-bg); backdrop-filter: saturate(160%) blur(8px);
   -webkit-backdrop-filter: saturate(160%) blur(8px); }
+/* The arrows that point the way the wheel was just turned */
+.btn.navarrow.lit { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.navarrow { transition: background .18s, color .18s; }
+/* A link-looking button, for pointing at the tour from running text */
+.linkish { font: inherit; color: var(--accent); background: none; border: 0; padding: 0;
+  cursor: pointer; text-decoration: underline; }
+.linkish:hover { color: var(--ink); }
