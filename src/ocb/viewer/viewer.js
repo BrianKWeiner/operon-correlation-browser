@@ -52,10 +52,13 @@
   const EXPECTED_WINDOW = { start: 500, end: 300 }; // bp around operon ends counted as "expected"
 
   const meta = D.meta;
-  const N = meta.genes_in_view;
-  const HALF = (N - 1) >> 1;
+  // NV genes are visible. While a recentering animates, the view is drawn wider (N columns,
+  // centered on column HALF) and slides under a fixed window; otherwise N = NV, HALF = HALFV.
+  const NV = meta.genes_in_view;
+  const HALFV = (NV - 1) >> 1;
   const CMIN = meta.color_min, CMAX = meta.color_max;
-  const WIDTH = 2 * X0 + N * PITCH;
+  const WIDTHV = 2 * X0 + NV * PITCH;
+  let N = NV, HALF = HALFV, WIDTH = WIDTHV;
   document.documentElement.style.setProperty("--fig-w", (WIDTH + 32) + "px");
   document.documentElement.style.setProperty("--x0", (100 * X0 / WIDTH).toFixed(3) + "%");
 
@@ -232,7 +235,7 @@
    *  gene keeps its color when the view moves: the gene's position along the replicon
    *  (unwrapped from the center, so the window stays distinct across the origin) picks the
    *  palette entry. Any 15 consecutive genes get 15 different colors. */
-  const PAL_N = Math.max(15, N);
+  const PAL_N = Math.max(15, NV);
   function colColor(col) {
     const k = ((state.center + col - HALF) % PAL_N + PAL_N) % PAL_N;
     return GENE_PALETTE[k % GENE_PALETTE.length];
@@ -381,7 +384,8 @@
 
   function drawTrack(svg, tl, y, nearAbove, view) {
     // nearAbove: track sits above the gene row, so sub-row 0 is the lowest (nearest the genes).
-    const host = tl.set.url ? el("a", { href: tl.set.url, target: "_blank", rel: "noopener", class: "tracklink" }, svg) : svg;
+    const pinHost = svg.querySelector(":scope > g.pin") || svg;
+    const host = tl.set.url ? el("a", { href: tl.set.url, target: "_blank", rel: "noopener", class: "tracklink" }, pinHost) : pinHost;
     const lbl = el("text", { x: X0 - 6, y: y + tl.height / 2 + 3, "text-anchor": "end", class: "tracklabel" }, host);
     lbl.textContent = tl.set.name;
     if (tl.set.url) {
@@ -571,21 +575,53 @@
 
   // ---- Centering on a clicked gene: the picture slides so the gene moves to the middle
   let sliding = false;
+  /**
+   * Recenter with a visible slide: draw a wide view holding both the old and the new window,
+   * move the viewBox from one to the other while labels, the center band and the triangle's
+   * outline stay put ("pinned"), then draw the new view normally.
+   */
   function slideTo(idx, col) {
     if (sliding) return;
+    const d = col - HALFV;
     const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const done = function () { state.center = idx; render(true); const n = geneNodes[HALF]; if (n && keyboardUsed) n.focus(); };
-    if (reduce) { done(); return; }
+    const done = function () { state.center = idx; render(true); const n = geneNodes[HALFV]; if (n && keyboardUsed) n.focus(); };
+    if (reduce || d === 0) { done(); return; }
     sliding = true;
     hideTip();
+    const P = Math.abs(d);
+    N = NV + 2 * P; HALF = HALFV + P; WIDTH = 2 * X0 + N * PITCH;
+    try { render(false, true); } finally { N = NV; HALF = HALFV; WIDTH = WIDTHV; }
     const svgs = [document.getElementById("main"), document.getElementById("cmp")];
-    const px = (HALF - col) * PITCH * svgs[0].getBoundingClientRect().width / WIDTH;
-    svgs.forEach(function (sv) { sv.style.transition = "transform 220ms ease-out"; sv.style.transform = "translateX(" + px + "px)"; });
-    setTimeout(function () {
-      svgs.forEach(function (sv) { sv.style.transition = "none"; sv.style.transform = ""; });
-      sliding = false;
-      done();
-    }, 230);
+    const x0 = P * PITCH, x1 = (P + d) * PITCH;
+    const dur = Math.min(650, 300 + 35 * P);
+    const t0 = performance.now();
+    const frame = function (now) {
+      const t = Math.min(1, (now - t0) / dur);
+      const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; // ease in-out
+      const vx = x0 + (x1 - x0) * e;
+      svgs.forEach(function (sv) {
+        const vb = sv.getAttribute("viewBox").split(" ");
+        sv.setAttribute("viewBox", vx + " 0 " + WIDTHV + " " + vb[3]);
+        sv.querySelectorAll(".pin").forEach(function (n) { n.setAttribute("transform", "translate(" + vx + ",0)"); });
+      });
+      if (t < 1) requestAnimationFrame(frame);
+      else { sliding = false; done(); }
+    };
+    requestAnimationFrame(frame);
+  }
+  /** Wrap everything except defs and pinned items in a group clipped to the visible window. */
+  function clipToWindow(svg, h, vx) {
+    const id = svg.id + "-win";
+    const cp = el("clipPath", { id: id }, svg.querySelector("defs") || el("defs", {}, svg));
+    el("rect", { x: X0, y: -10, width: NV * PITCH, height: h + 20, class: "pin", transform: "translate(" + vx + ",0)" }, cp);
+    Array.from(svg.childNodes).forEach(function (n) {
+      if (n.nodeName === "defs" || (n.classList && n.classList.contains("pin"))) return;
+      if (n.getAttribute && n.getAttribute("clip-path")) {
+        const g = document.createElementNS(SVGNS, "g");
+        g.setAttribute("clip-path", "url(#" + id + ")");
+        svg.insertBefore(g, n); g.appendChild(n);
+      } else if (n.setAttribute) n.setAttribute("clip-path", "url(#" + id + ")");
+    });
   }
   let keyboardUsed = false;
   document.addEventListener("keydown", function () { keyboardUsed = true; }, true);
@@ -593,10 +629,11 @@
 
   // ---- Main render ----------------------------------------------------------
   /** Redraw everything. push=true when the center gene changed (adds a Back-button entry). */
-  function render(push) {
+  function render(push, wide) {
     selectDataset(state.dataset);
     hideTip(); // nodes under the pointer are about to be replaced
-    writeHash(push === true);
+    if (!wide) writeHash(push === true);
+    const vx = wide ? (HALF - HALFV) * PITCH : 0; // where the visible window starts
     const view = refView();
     const rep = view.rep;
     const center = rep.genes[view.cols[HALF]];
@@ -619,7 +656,7 @@
     const triTop = 8;
     // The triangle is cut along the middle of the self-correlation row, as in the original:
     // each gene's diagonal ends in the upper half of its own (r = 1) diamond.
-    const selfY = triTop + N * DIAMOND_HH, base = selfY + DIAMOND_HH;
+    const selfY = triTop + NV * DIAMOND_HH, base = selfY + DIAMOND_HH;
 
     // Operon tracks: which go above and which below the gene row.
     const tracks = D.operon_sets.filter(function (s) { return state.ops.has(s.key); }).map(function (s) { return trackLayout(s, view); });
@@ -633,21 +670,22 @@
     const belowH = below.reduce(function (h, t) { return h + t.height + TRACK_GAP; }, 0);
     const totalH = belowStart + belowH + 8;
     svg.removeAttribute("width"); svg.removeAttribute("height");
-    svg.setAttribute("viewBox", "0 0 " + WIDTH + " " + totalH);
+    svg.setAttribute("viewBox", vx + " 0 " + WIDTHV + " " + totalH);
+    const pin = el("g", { class: "pin", transform: "translate(" + vx + ",0)" }, svg); // stays put while sliding
 
     // Correlation triangle on a black ground, clipped at the self-correlation diamonds' centers.
     el("rect", { x: X0, y: triTop - 4, width: N * PITCH, height: selfY - triTop + 4, fill: "#000" }, svg);
+    // Clip to the triangle's outline, which is exact: the edge diamonds' outer corners lie on it.
     const clip = el("clipPath", { id: "tri-clip" }, svg.querySelector("defs"));
-    el("rect", { x: X0, y: triTop - 4, width: N * PITCH, height: selfY - triTop + 4 }, clip);
-    drawKey(svg, triTop, selfY);
-    renderDatasetSwitch();
+    el("polygon", { points: X0 + "," + selfY + " " + (X0 + NV * PITCH) + "," + selfY + " " + (X0 + NV * PITCH / 2) + "," + triTop,
+      class: "pin", transform: "translate(" + vx + ",0)" }, clip);
     const tri = el("g", { "clip-path": "url(#tri-clip)" }, svg);
     const guides = el("g", { "pointer-events": "none" }, svg);
     geneNodes = [];
     diamonds = new Map();
     if (!/^\d+,\d+$/.test(focusKey)) focusKey = HALF + "," + (HALF + 1);
     for (let a = 0; a < N; a++) {
-      for (let b = a; b < N; b++) {
+      for (let b = a; b < N && b - a < NV; b++) {
         const ia = view.cols[a], ib = view.cols[b];
         if (ia === null || ib === null) continue;
         const d = b - a, r = d === 0 ? selfCorr(rep, ia) : corr(rep, ia, d);
@@ -689,8 +727,9 @@
     }
 
     // "You are here": a light band behind the center gene.
-    el("rect", { x: tileX(HALF) - 5, y: geneY - 5, width: TILE_W + 10, height: GENE_H + NAME_H + 6, rx: 3, fill: "#e3ebf7" }, svg);
-    const rl = el("text", { x: X0 - 8, y: geneY + GENE_H / 2 + 4, "text-anchor": "end", class: "reflabel" }, svg);
+    const band = el("g", { class: "pin", transform: "translate(" + vx + ",0)" }, svg); // under the genes
+    el("rect", { x: tileX(HALFV) - 5, y: geneY - 5, width: TILE_W + 10, height: GENE_H + NAME_H + 6, rx: 3, fill: "#e3ebf7" }, band);
+    const rl = el("text", { x: X0 - 8, y: geneY + GENE_H / 2 + 4, "text-anchor": "end", class: "reflabel" }, pin);
     rl.textContent = "reference";
 
     // Tracks above (nearest the gene row first), then the gene row with its site lanes, then tracks below.
@@ -734,8 +773,14 @@
     y = belowStart;
     below.forEach(function (t) { drawTrack(svg, t, y + TRACK_GAP, false, view); y += t.height + TRACK_GAP; });
     drawSites(svg, visibleSites(view), geneY, geneY + GENE_H + NAME_H);
+    // Drawn last so they sit on top; pinned, so they stay put while the rest slides.
+    svg.appendChild(pin);
+    drawKey(pin, triTop, selfY);
+    renderDatasetSwitch();
+    if (wide) clipToWindow(svg, totalH, vx);
 
-    renderComparisons(view);
+    renderComparisons(view, wide, vx);
+    if (!wide) { const hb = document.querySelector("#nav button:hover, #nav button:focus-visible"); if (hb) navTarget(hb, true); }
   }
 
   // ---- Comparison rows ------------------------------------------------------
@@ -772,15 +817,18 @@
     return best && n >= ids.length / 2 && tooLong ? best : null;
   }
 
-  function renderComparisons(view) {
+  function renderComparisons(view, wide, vx) {
+    vx = vx || 0;
     const svg = document.getElementById("cmp");
     svg.innerHTML = "";
     cmpByRef.clear();
     const ROW_H = 54;
     const H = D.comparisons.length * ROW_H + 6;
     svg.removeAttribute("width"); svg.removeAttribute("height");
-    svg.setAttribute("viewBox", "0 0 " + WIDTH + " " + H);
-    el("rect", { x: tileX(HALF) - 5, y: 0, width: TILE_W + 10, height: H, rx: 3, fill: "#eef3fa" }, svg); // center column
+    svg.setAttribute("viewBox", vx + " 0 " + WIDTHV + " " + H);
+    const pin = el("g", { class: "pin", transform: "translate(" + vx + ",0)" }, svg);
+    el("rect", { x: tileX(HALFV) - 5, y: 0, width: TILE_W + 10, height: H, rx: 3, fill: "#eef3fa" }, pin); // center column
+    const labels = el("g", { class: "pin", transform: "translate(" + vx + ",0)" }, svg);
     const refCenter = view.rep.genes[view.cols[HALF]];
     D.comparisons.forEach(function (c, k) {
       const y = 6 + k * ROW_H;
@@ -829,7 +877,7 @@
           function () { if (refCol !== undefined) highlightGenes(view, [refId], false); });
         });
       }
-      const label = el("text", { x: X0 + (N * PITCH) / 2, y: y + GENE_H + 15, "text-anchor": "middle", class: "rowname" }, svg);
+      const label = el("text", { x: X0 + (NV * PITCH) / 2, y: y + GENE_H + 15, "text-anchor": "middle", class: "rowname" }, labels);
       label.textContent = c.display_name;
       if (prefix) notes.push("locus tags shown without “" + prefix + "”");
       if (notes.length) {
@@ -837,6 +885,7 @@
         t.textContent = "  (" + notes.join("; ") + ")";
       }
     });
+    if (wide) clipToWindow(svg, H, vx);
   }
 
   // ---- Color key and mini legend, drawn in the triangle's empty upper corners -
@@ -1524,11 +1573,21 @@
     let c = state.center + step;
     c = rep.topology === "linear" ? Math.max(0, Math.min(n - 1, c)) : ((c % n) + n) % n;
     if (c === state.center) return;
-    state.center = c;
-    render(true);
+    const d = c - state.center;
+    if (Math.abs(step) <= HALFV && Math.abs(d) === Math.abs(step)) slideTo(c, HALFV + d);
+    else { state.center = c; render(true); }
+  }
+  // Hovering or focusing a jump button makes the gene it would center on blink.
+  function navTarget(b, on) {
+    document.querySelectorAll(".gene.nav-target").forEach(function (n) { n.classList.remove("nav-target"); });
+    if (!on || b.disabled) return;
+    const n = geneNodes[HALFV + parseInt(b.dataset.step, 10)];
+    if (n) n.classList.add("nav-target");
   }
   document.querySelectorAll("#nav button").forEach(function (b) {
     b.addEventListener("click", function () { move(parseInt(b.dataset.step, 10)); });
+    ["mouseenter", "focus"].forEach(function (ev) { b.addEventListener(ev, function () { navTarget(b, true); }); });
+    ["mouseleave", "blur"].forEach(function (ev) { b.addEventListener(ev, function () { navTarget(b, false); }); });
   });
   const msg = document.getElementById("search-msg");
   function say(html, ok) { msg.innerHTML = html; msg.classList.toggle("ok", !!ok); }

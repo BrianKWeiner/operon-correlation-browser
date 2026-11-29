@@ -46,7 +46,7 @@ comparisons:
     id_rewrite: [["^SAV_", "SAV"]]      # SAV_5786 -> SAV5786, as in the original
 
 display:
-  genes_in_view: 15
+  genes_in_view: 21
   color_min: -0.6
   color_max: 1.0
   auto_flip: true

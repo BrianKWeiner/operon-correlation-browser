@@ -57,7 +57,8 @@ def page(site):
             browser = p.chromium.launch()
         except Exception as exc:  # browser binaries not installed
             pytest.skip(f"Chromium for Playwright unavailable: {exc}")
-        pg = browser.new_page(viewport={"width": 1300, "height": 1000})
+        # Reduced motion: recentering happens at once, so tests can check the result directly.
+        pg = browser.new_page(viewport={"width": 1300, "height": 1000}, reduced_motion="reduce")
         errors = []
         pg.on("pageerror", lambda e: errors.append(str(e)))
         pg.on("console", lambda m: m.type == "error" and errors.append(m.text))
@@ -130,4 +131,36 @@ def test_viewer_transcript_sites_off_by_default(page):
     assert page.locator(".sitemark").count() > 0
     assert "sites=" in page.evaluate("location.hash")
     page.click("#options-btn")
+    assert not errors
+
+
+def test_viewer_recenter_slides_and_keeps_colors(page):
+    page, errors = page
+    page.emulate_media(reduced_motion="no-preference")
+    page.evaluate("location.hash = '#SYN0068'")
+    page.wait_for_timeout(100)
+    before = page.eval_on_selector_all(
+        "#main .gene",
+        "ns => ns.map(n => [n.textContent, n.querySelector('path').getAttribute('fill')])",
+    )
+    page.locator("#nav [data-step='5']").hover()
+    assert (
+        page.locator(".gene.nav-target").text_content().startswith("SYN0073")
+    )  # the +5 target blinks
+    page.locator("#nav [data-step='5']").click()
+    page.wait_for_timeout(120)  # mid-slide: the wide view is drawn and the window is moving
+    vb = float(page.get_attribute("#main", "viewBox").split()[0])
+    assert 0 < vb < 10 * 72
+    page.wait_for_timeout(800)
+    assert page.evaluate("location.hash").startswith("#SYN0073")
+    assert page.get_attribute("#main", "viewBox").split()[0] == "0"
+    after = dict(
+        page.eval_on_selector_all(
+            "#main .gene",
+            "ns => ns.map(n => [n.textContent, n.querySelector('path').getAttribute('fill')])",
+        )
+    )
+    shared = [(g, f) for g, f in before if g in after]
+    assert len(shared) >= 10 and all(after[g] == f for g, f in shared)
+    page.emulate_media(reduced_motion="reduce")
     assert not errors

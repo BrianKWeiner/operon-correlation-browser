@@ -40,7 +40,7 @@ comparisons:
     id_qualifiers: [locus_tag]
 
 display:
-  genes_in_view: 15     # odd number
+  genes_in_view: 21     # odd number; +10 then lands on the last gene in view
   color_min: -0.6       # correlation colour scale (the 2007 original used -0.6 to 1)
   color_max: 1.0
   auto_flip: true       # reverse comparison rows whose region is on the opposite strand

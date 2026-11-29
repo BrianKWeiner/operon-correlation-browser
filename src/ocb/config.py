@@ -40,7 +40,7 @@ class Config:
     comparisons: list[Genome]
     output: Path
     work_dir: Path
-    genes_in_view: int = 15
+    genes_in_view: int = 21
     max_genes_in_view: int = 31
     color_min: float = -0.6
     color_max: float = 1.0
@@ -138,7 +138,7 @@ def load_config(path: str | Path, max_comparisons: int = 10, max_operon_sets: in
         raise err("operon_sets", f"{len(ops)} sets given; the maximum is {max_operon_sets}")
 
     display = raw.get("display") or {}
-    n = int(display.get("genes_in_view", 15))
+    n = int(display.get("genes_in_view", 21))
     if n < 3 or n % 2 == 0:
         raise err("display.genes_in_view", f"must be an odd number of at least 3, not {n}")
     max_n = int(display.get("max_genes_in_view", max(31, n)))
