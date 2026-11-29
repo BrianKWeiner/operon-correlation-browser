@@ -219,7 +219,7 @@ The REMap operon maps are not included, because their supplement carries no reus
 |---|---|
 | Reference | *M. tuberculosis* H37Rv, NC_000962.3 |
 | Related genomes | *M. leprae* TN, *M. avium* 104, *M. smegmatis* MC2 155, *Rhodococcus* sp. RHA1, *Streptomyces avermitilis* MA-4680 |
-| Expression | Microarray: 3,145 public H37Rv samples from 115 GEO series (61 platforms, about 1,800 of them dual-dye), as deposited. RNA-seq: 2,231 samples from 123 GEO series, from the submitters' processed tables. Each z-scored within each series; the viewer switches between microarray, RNA-seq and both combined |
+| Expression | Microarray: 3,170 public H37Rv samples from 130 GEO series (61 platforms, about 1,800 of them dual-dye), as deposited. RNA-seq: 2,231 samples from 123 GEO series, from the submitters' processed tables. Each z-scored within each series; the viewer switches between microarray, RNA-seq and both combined |
 | Operons | Roback et al. 2007 ([PMID 17652327](https://pubmed.ncbi.nlm.nih.gov/17652327/)); Uplekar et al. 2013 ([PMID 23222129](https://pubmed.ncbi.nlm.nih.gov/23222129/)); REMap, Pelly et al. 2016 ([PMID 27450008](https://pubmed.ncbi.nlm.nih.gov/27450008/)), local builds only because its data carry no reuse licence |
 | Start sites and 3' ends | Cortes et al. 2013 dRNA-seq ([PMID 24268774](https://pubmed.ncbi.nlm.nih.gov/24268774/)); D'Halluin et al. 2023 Term-seq ([PMID 37096044](https://pubmed.ncbi.nlm.nih.gov/37096044/)); Ju et al. 2024 SEnd-seq ([PMID 38418874](https://pubmed.ncbi.nlm.nih.gov/38418874/)) |
 | Domains | Pfam 39.0 (gathering thresholds) and COG via CDD 3.22; predicted structures from AlphaFold DB via UniProt |
