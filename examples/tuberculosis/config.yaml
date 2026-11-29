@@ -6,7 +6,7 @@ title: Operon Correlation Browser
 
 # The 2007 original showed protein-coding genes only: every gap in its comparison rows
 # is a tRNA or a pseudogene. "all" (the default) also shows RNA genes and pseudogenes.
-gene_row: protein_coding
+gene_row: all
 output: site
 work_dir: work
 # Rv3504.html and so on, as in the 2007 site, redirect to the gene's view.
@@ -178,6 +178,42 @@ junctions:
 # Per-gene tables shown in the gene dialog (built by build_extras.py --analysis).
 # Transcription-factor binding from ChIP-seq, with what happened to each bound gene when the
 # regulator was overexpressed. Built by build_regulators.py from the Minch 2015 supplement.
+# Landmarks on the genome dial: runs of neighbouring genes in the same broad class.
+# Patterns are matched against the gene name first, then the product.
+gene_classes:
+  min_run: 3
+  classes:
+    - label: Ribosomal proteins
+      color: "#1f77b4"
+      name_pattern: "^(rpl|rps|rpm)"
+      product_pattern: "ribosomal protein"
+    - label: Amino acid biosynthesis
+      color: "#2ca02c"
+      name_pattern: "^(his|trp|leu|ilv|arg|lys|met|thr|pro|ser|gln|glt|aro|cys|asp|asn|dap)[A-Z0-9]"
+    - label: Energy (ATP synthase, NADH, cytochromes)
+      color: "#ff7f0e"
+      name_pattern: "^(atp|nuo|qcr|cta|cyd|sdh|fdx|nar|frd)[A-Z0-9]?"
+      product_pattern: "(ATP synthase|NADH dehydrogenase|cytochrome|succinate dehydrogenase)"
+    - label: Mce transporters
+      color: "#9467bd"
+      name_pattern: "^(mce|yrbE)"
+    - label: ESX / type VII secretion
+      color: "#e377c2"
+      name_pattern: "^(esx|ecc|esp|mycP)"
+      product_pattern: "(ESX-|type VII)"
+    - label: Polyketide and lipid biosynthesis
+      color: "#8c564b"
+      name_pattern: "^(pks|pps|mas|fadD|mmpL|mmpS|papA)"
+      product_pattern: "(polyketide|mycocerosic|phthiocerol)"
+    - label: PE/PPE family
+      color: "#7f7f7f"
+      name_pattern: "^(PE|PPE)"
+      product_pattern: "(PE family|PPE family|PE-PGRS)"
+    - label: Toxin-antitoxin
+      color: "#17becf"
+      name_pattern: "^(vap|maz|rel[BEFJ]|par[DE]|hig[AB]|mos)"
+      product_pattern: "(toxin|antitoxin)"
+
 regulators:
   name: DNA binding (ChIP-seq)
   file: data/regulators/targets.tsv

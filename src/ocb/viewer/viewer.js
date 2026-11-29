@@ -985,8 +985,9 @@
     const center = rep.genes[view.cols[HALF]];
     document.getElementById("org-name").textContent = ref.display_name;
     document.getElementById("replicon-name").textContent = ref.replicons.length > 1 ? "(" + rep.name + ")" : "";
-    document.getElementById("center-status").innerHTML = "Centered on <b>" + esc(center.id) + "</b>" +
-      (center.name ? " <i>" + esc(center.name) + "</i>" : "");
+    document.getElementById("center-status").innerHTML = "<span class='cs-lead'>Centered on</span>" +
+      "<span class='cs-gene'><b>" + esc(center.id) + "</b>" +
+      (center.name ? " <i>" + esc(center.name) + "</i>" : "") + "</span>";
     drawGenomeDial(rep, center);
     const linear = rep.topology === "linear";
     document.querySelectorAll("#nav button").forEach(function (b) {
@@ -1287,57 +1288,106 @@
       box.appendChild(b);
     });
   }
-  // ---- Genome dial: where the centered gene sits on the chromosome ----------------
-  // A clock face of the replicon. The origin is at twelve o'clock and the angle is the gene's
-  // own coordinate, so the tick lands where the gene really is rather than where its index falls.
-  const DIAL_R = 31, DIAL_C = 42;
+  // ---- Genome dial: an oval map of the replicon ---------------------------------
+  // The centred gene is a red tick at its own coordinate; runs of neighbouring genes in the same
+  // functional class are drawn as coloured arcs outside the oval. The origin is at twelve o'clock.
+  const DIAL_W = 360, DIAL_H = 148, DIAL_RX = 158, DIAL_RY = 52;
+  const DIAL_CX = DIAL_W / 2, DIAL_CY = DIAL_H / 2;
+  const CLASSES = D.gene_classes || null;
+
+  /** "Mycobacterium tuberculosis H37Rv" becomes "M. tuberculosis H37Rv". */
+  function shortOrganism(name) {
+    const parts = String(name || "").split(/\s+/).filter(Boolean);
+    if (parts.length < 2) return name || "";
+    return parts[0][0].toUpperCase() + ". " + parts.slice(1).join(" ");
+  }
+
   function dialAngle(pos, length) { return 2 * Math.PI * (pos / Math.max(1, length)); }
-  function dialPoint(angle, r) {
-    return [DIAL_C + r * Math.sin(angle), DIAL_C - r * Math.cos(angle)];
+  function dialPoint(angle, grow) {
+    return [DIAL_CX + (DIAL_RX + grow) * Math.sin(angle),
+            DIAL_CY - (DIAL_RY + grow) * Math.cos(angle)];  // fmt: skip
+  }
+  /** Path along the oval from angle a0 to a1, offset outwards by `grow`. */
+  function dialArc(a0, a1, grow) {
+    const steps = Math.max(2, Math.ceil(Math.abs(a1 - a0) / 0.05));
+    let d = "";
+    for (let i = 0; i <= steps; i++) {
+      const pt = dialPoint(a0 + ((a1 - a0) * i) / steps, grow);
+      d += (i ? "L" : "M") + pt[0].toFixed(1) + "," + pt[1].toFixed(1);
+    }
+    return d;
   }
 
   function drawGenomeDial(rep, center) {
     const svg = document.getElementById("genome-dial");
     if (!svg) return;
     svg.innerHTML = "";
+    svg.setAttribute("viewBox", "0 0 " + DIAL_W + " " + DIAL_H);
     const L = rep.length || (rep.genes.length ? rep.genes[rep.genes.length - 1].end : 1);
-    const linear = rep.topology === "linear";
-    el("circle", { cx: DIAL_C, cy: DIAL_C, r: DIAL_R, fill: "#fff", stroke: "#c8ccd1",
-                   "stroke-width": 1.5 }, svg);  // fmt: skip
-    // Quarter marks, and the origin at twelve o'clock for a circular replicon.
-    for (let q = 0; q < 4; q++) {
-      const a = (q * Math.PI) / 2;
-      const p1 = dialPoint(a, DIAL_R - 3), p2 = dialPoint(a, DIAL_R);
-      el("line", { x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1], stroke: "#c8ccd1" }, svg);
+    el("ellipse", { cx: DIAL_CX, cy: DIAL_CY, rx: DIAL_RX, ry: DIAL_RY, fill: "#fff",
+                    stroke: "#c3c8ce", "stroke-width": 2 }, svg);  // fmt: skip
+    // The organism, abbreviated, sits inside the oval; the replicon name only when there is
+    // more than one, since "chromosome" on its own says nothing useful.
+    const nm = el("text", { x: DIAL_CX, y: DIAL_CY + 4, "text-anchor": "middle", "font-size": 15,
+                            "font-weight": 600, fill: "#333" }, svg);  // fmt: skip
+    nm.textContent = shortOrganism(ref.display_name);
+    const sub = (L / 1e6).toFixed(2) + " Mb" +
+      (ref.replicons.length > 1 && rep.name ? " \u00b7 " + rep.name : "");
+    const mb = el("text", { x: DIAL_CX, y: DIAL_CY + 20, "text-anchor": "middle", "font-size": 10,
+                            fill: "#9aa0a6" }, svg);  // fmt: skip
+    mb.textContent = sub;
+    if (rep.topology !== "linear") {
+      const z = el("text", { x: DIAL_CX, y: DIAL_CY - DIAL_RY - 6, "text-anchor": "middle",
+                             "font-size": 8, fill: "#9aa0a6" }, svg);  // fmt: skip
+      z.textContent = "0";
     }
-    if (!linear) {
-      const t = el("text", { x: DIAL_C, y: 11, "text-anchor": "middle", "font-size": 7,
-                             fill: "#9aa0a6" }, svg);  // fmt: skip
-      t.textContent = "0";
+
+    // Landmark arcs, one per cluster of neighbouring genes in the same class.
+    if (CLASSES && CLASSES.clusters) {
+      const col = {};
+      CLASSES.legend.forEach(function (c) { col[c.label] = c.color; });
+      CLASSES.clusters.forEach(function (c) {
+        if (c.rep !== rep.id) return;
+        let a0 = dialAngle(c.start, L), a1 = dialAngle(c.end, L);
+        if (a1 - a0 < 0.012) a1 = a0 + 0.012;   // keep a short cluster visible
+        const g = el("g", { class: "dial-mark", role: "img", tabindex: "-1" }, svg);
+        el("path", { d: dialArc(a0, a1, 7), fill: "none", stroke: col[c.label] || "#888",
+                     "stroke-width": 7, "stroke-linecap": "round" }, g);
+        el("path", { d: dialArc(a0, a1, 7), fill: "none", stroke: "transparent",
+                     "stroke-width": 18 }, g);  // fmt: skip
+        const label = c.label + ": " + c.n + " genes, " + c.first + " to " + c.last;
+        g.setAttribute("aria-label", label);
+        hover(g, function () {
+          return "<b>" + esc(c.label) + "</b><br>" + c.n + " neighbouring genes, " +
+            esc(c.first) + " to " + esc(c.last) + "<br><span class='dim'>click to go there</span>";
+        });
+        g.addEventListener("click", function (e) {
+          e.stopPropagation();
+          const hit = findRefGene(c.first);
+          if (hit) { state.rep = hit.rep; state.center = hit.idx; render(true); }
+        });
+      });
     }
+
+    // The centred gene.
     const mid = (center.start + center.end) / 2;
     const a = dialAngle(mid, L);
-    const inner = dialPoint(a, DIAL_R - 9), outer = dialPoint(a, DIAL_R + 2);
+    const inner = dialPoint(a, -9), outer = dialPoint(a, 3);
     el("line", { x1: inner[0], y1: inner[1], x2: outer[0], y2: outer[1], stroke: "var(--accent)",
-                 "stroke-width": 2.5, "stroke-linecap": "round" }, svg);  // fmt: skip
+                 "stroke-width": 3, "stroke-linecap": "round" }, svg);  // fmt: skip
+    const dot = dialPoint(a, 0);
+    el("circle", { cx: dot[0], cy: dot[1], r: 3.2, fill: "var(--accent)" }, svg);
     const pct = Math.round((100 * mid) / L);
-    const lab = el("text", { x: DIAL_C, y: DIAL_C + 3, "text-anchor": "middle", "font-size": 10,
-                             fill: "#444" }, svg);  // fmt: skip
-    lab.textContent = (mid / 1e6).toFixed(2) + " Mb";
-    const sub = el("text", { x: DIAL_C, y: DIAL_C + 13, "text-anchor": "middle", "font-size": 8,
-                             fill: "#9aa0a6" }, svg);  // fmt: skip
-    sub.textContent = pct + "%";
-    svg.setAttribute("aria-label", "Centered at " + (mid / 1e6).toFixed(2) + " Mb, " + pct +
-      "% along " + rep.name + ". Click to jump elsewhere on the chromosome.");  // fmt: skip
+    svg.setAttribute("aria-label", "Centred at " + (mid / 1e6).toFixed(2) + " Mb, " + pct +
+      "% along " + rep.name + ". Click anywhere on the oval to jump there.");  // fmt: skip
     svg.setAttribute("tabindex", "0");
-    // A click anywhere on the face jumps to the gene nearest that angle.
-    // The whole face is clickable, out to the edge of the widget, so the rim is easy to hit.
-    const hit = el("rect", { x: 0, y: 0, width: 2 * DIAL_C, height: 2 * DIAL_C,
-                             fill: "transparent" }, svg);  // fmt: skip
+
+    const hit = el("rect", { x: 0, y: 0, width: DIAL_W, height: DIAL_H, fill: "transparent" }, svg);
     const geneAt = function (e) {
       const b = svg.getBoundingClientRect();
-      const dx = e.clientX - b.left - DIAL_C, dy = e.clientY - b.top - DIAL_C;
-      let ang = Math.atan2(dx, -dy);
+      const sx = DIAL_W / b.width, sy = DIAL_H / b.height;
+      const dx = (e.clientX - b.left) * sx - DIAL_CX, dy = (e.clientY - b.top) * sy - DIAL_CY;
+      let ang = Math.atan2(dx / DIAL_RX, -dy / DIAL_RY);
       if (ang < 0) ang += 2 * Math.PI;
       const want = (ang / (2 * Math.PI)) * L;
       let best = 0, bd = Infinity;
@@ -1350,13 +1400,10 @@
     hover(hit, function () {
       const g = rep.genes[dialHover === null ? 0 : dialHover];
       return g ? "<b>" + esc(g.id) + "</b>" + (g.name ? " <i>" + esc(g.name) + "</i>" : "") +
-        "<br>" + ((g.start / 1e6).toFixed(2)) + " Mb &middot; click to go there" : "";
+        "<br>" + (g.start / 1e6).toFixed(2) + " Mb &middot; click to go there" : "";
     });
     hit.addEventListener("mousemove", function (e) { dialHover = geneAt(e); });
-    hit.addEventListener("click", function (e) {
-      state.center = geneAt(e);
-      render(true);
-    });
+    hit.addEventListener("click", function (e) { state.center = geneAt(e); render(true); });
     svg.addEventListener("keydown", function (e) {
       const step = e.key === "ArrowRight" ? 40 : e.key === "ArrowLeft" ? -40 : 0;
       if (!step) return;
@@ -1364,8 +1411,27 @@
       state.center = (state.center + step + rep.genes.length) % rep.genes.length;
       render(true);
     });
+    drawDialKey();
   }
   let dialHover = null;
+
+  /** The colour key beside the oval, built once. */
+  function drawDialKey() {
+    const box = document.getElementById("dial-key");
+    if (!box || !CLASSES || box.childElementCount) return;
+    CLASSES.legend.forEach(function (c) {
+      const row = document.createElement("div");
+      row.className = "dk-row";
+      row.innerHTML = "<span class='dk-sw' style='background:" + esc(c.color) + "'></span>" +
+        esc(c.label);
+      box.appendChild(row);
+    });
+    const note = document.createElement("div");
+    note.className = "dk-note";
+    note.textContent = CLASSES.min_run + "+ neighbouring genes";
+    box.appendChild(note);
+  }
+
 
   function drawKey(svg, top, bottom) {
     const x = X0 + 30, w = 220, h = 10, y = top + 22;

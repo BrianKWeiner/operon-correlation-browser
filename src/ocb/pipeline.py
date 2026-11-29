@@ -873,6 +873,60 @@ def _as_float(v) -> float | None:
     return None if f != f else round(f, 4)
 
 
+def _gene_classes(cfg: Config, ref: list[Replicon], log=print) -> list[dict] | None:
+    """Runs of neighbouring genes that belong to the same broad functional class.
+
+    Classes are declared in the configuration as name and product patterns, so this works for any
+    organism. Only runs of at least ``min_run`` consecutive genes are kept: the point is to mark
+    the landmarks of a genome, not to colour every scattered member of a family.
+    """
+    import re
+
+    spec = cfg.raw.get("gene_classes")
+    if not spec:
+        return None
+    classes = []
+    for c in spec.get("classes", []):
+        classes.append({
+            "label": str(c["label"]),
+            "color": str(c.get("color", "#888")),
+            "name": re.compile(c["name_pattern"]) if c.get("name_pattern") else None,
+            "product": re.compile(c["product_pattern"], re.I) if c.get("product_pattern") else None,
+        })  # fmt: skip
+    min_run = int(spec.get("min_run", 3))
+    out = []
+    for rep in ref:
+        genes = sorted(rep.genes, key=lambda g: g.start)
+        labels = []
+        for g in genes:
+            hit = None
+            for c in classes:
+                if (c["name"] and g.name and c["name"].search(g.name)) or (
+                    c["product"] and g.product and c["product"].search(g.product)
+                ):
+                    hit = c["label"]
+                    break
+            labels.append(hit)
+        i = 0
+        while i < len(genes):
+            if labels[i] is None:
+                i += 1
+                continue
+            j = i
+            while j + 1 < len(genes) and labels[j + 1] == labels[i]:
+                j += 1
+            if j - i + 1 >= min_run:
+                out.append({"rep": rep.id, "label": labels[i], "start": genes[i].start,
+                            "end": genes[j].end, "n": j - i + 1,
+                            "first": genes[i].id, "last": genes[j].id})  # fmt: skip
+            i = j + 1
+    order = {c["label"]: k for k, c in enumerate(classes)}
+    out.sort(key=lambda r: (order.get(r["label"], 99), r["start"]))
+    log(f"[bundle] gene classes: {len(out)} clusters of {min_run}+ neighbouring genes")
+    return {"legend": [{"label": c["label"], "color": c["color"]} for c in classes],
+            "min_run": min_run, "clusters": out}  # fmt: skip
+
+
 def stage_bundle(cfg: Config, log=print, public: bool = False) -> Path:
     ref = read_tables(cfg.work_dir, cfg.reference.key)
     comps = [(c, read_tables(cfg.work_dir, c.key)) for c in cfg.comparisons]
@@ -959,6 +1013,7 @@ def stage_bundle(cfg: Config, log=print, public: bool = False) -> Path:
         "junctions": _read_junctions(cfg, ref, log, public),
         "gene_tables": _read_gene_tables(cfg, ref, log, public),
         "regulators": _read_regulators(cfg, ref, corr, log, public),
+        "gene_classes": _gene_classes(cfg, ref, log),
     }
     if cfg.gene_pages:
         summary.append("Per-gene pages: one redirect page per reference gene, GENE.html")

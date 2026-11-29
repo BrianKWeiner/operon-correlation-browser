@@ -353,6 +353,7 @@ def make_synthetic(seed: int = 7) -> dict:
         "junctions": _junctions(rng, ref_genes),
         "gene_tables": _gene_tables(ref_genes),
         "regulators": _regulators(rng, ref_genes),
+        "gene_classes": _gene_classes_map(ref_genes),
         "site_sets": [
             {
                 "key": "tss",
@@ -427,6 +428,19 @@ def _gene_tables(ref_genes):
             "rows": rows,
         }
     ]
+
+
+def _gene_classes_map(ref_genes):
+    """Two landmark clusters, so the genome dial has arcs to draw."""
+    legend = [{"label": "Class one", "color": "#1f77b4"},
+              {"label": "Class two", "color": "#ff7f0e"}]  # fmt: skip
+    clusters = []
+    for label, lo in ((legend[0]["label"], 5), (legend[1]["label"], 40)):
+        block = ref_genes[lo : lo + 6]
+        clusters.append({"rep": "SYN_REF", "label": label, "start": block[0]["start"],
+                         "end": block[-1]["end"], "n": len(block),
+                         "first": block[0]["id"], "last": block[-1]["id"]})  # fmt: skip
+    return {"legend": legend, "min_run": 3, "clusters": clusters}
 
 
 def _regulators(rng, ref_genes):

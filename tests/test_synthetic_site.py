@@ -447,11 +447,21 @@ def test_viewer_header_and_genome_dial(page):
     # The status line names the gene and no longer counts it out of the total.
     status = pg.locator("#center-status").inner_text()
     assert status.startswith("Centered on") and " of " not in status
+    assert pg.locator("#center-status .cs-gene").count() == 1, "the gene is on its own line"
 
     dial = pg.locator("#genome-dial")
     assert dial.count() == 1
     texts = pg.evaluate("Array.from(document.querySelectorAll('#genome-dial text')).map(t => t.textContent)")
-    assert any("%" in t for t in texts), "the dial reports how far along the replicon we are"
+    assert any("Mb" in t for t in texts), "the dial reports the replicon's size"
+    # The organism is named inside the oval, abbreviated.
+    full = pg.evaluate("window.OCB_DATA.reference.display_name")
+    assert any(t.startswith(full.split()[0][0] + ". ") for t in texts), texts
+    # Landmark arcs and their colour key, when the build has gene classes.
+    if pg.evaluate("!!window.OCB_DATA.gene_classes"):
+        n_cl = pg.evaluate("window.OCB_DATA.gene_classes.clusters.length")
+        assert pg.locator("#genome-dial .dial-mark").count() == n_cl
+        assert pg.locator("#dial-key .dk-row").count() == pg.evaluate(
+            "window.OCB_DATA.gene_classes.legend.length")
     before = pg.evaluate("location.hash")
     box = dial.bounding_box()
     # Click the far side of the face; it must move somewhere else on the chromosome.

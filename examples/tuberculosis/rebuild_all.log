@@ -1,0 +1,24 @@
+=== ingest ===
+[ingest] Mycobacterium leprae TN: 2975 genes on 1 replicon(s)
+[ingest] Mycobacterium avium 104: 5222 genes on 1 replicon(s)
+[ingest] Mycobacterium smegmatis str. MC2 155: 6735 genes on 1 replicon(s)
+[ingest] Rhodococcus sp. RHA1: 9076 genes on 4 replicon(s)
+[ingest] Streptomyces avermitilis MA-4680: 8043 genes on 2 replicon(s)
+[ingest]   note: Streptomyces avermitilis MA-4680: 7517 genes had several identifier values; used the first (e.g. SAV_1)
+=== correlate ===
+[correlate] GEO RNA-seq compendium: 2228 samples; 3906 of 3906 rows matched genes (100%); 3906 of 4008 genes on NC_000962.3 have data
+[correlate] GEO microarray compendium: 3145 samples; 3923 of 4058 rows matched genes (97%); 3923 of 4008 genes on NC_000962.3 have data
+[correlate] GEO microarray + RNA-seq: 5373 samples; 3923 of 4058 rows matched genes (97%); 3923 of 4008 genes on NC_000962.3 have data
+=== operons ===
+[operons] remap_stat: 1289 units (471 with 2+ genes); 0 identifiers not in the reference
+[operons] remap_exp: 1445 units (706 with 2+ genes); 0 identifiers not in the reference
+[operons] uplekar2013: 564 units (227 with 2+ genes); 0 identifiers not in the reference
+[operons] roback2007: 2871 units (592 with 2+ genes); 0 identifiers not in the reference
+=== bundle ===
+[bundle] Expression GEO microarray compendium: 3145 samples, 3923 reference genes with data
+[bundle] Expression GEO microarray + RNA-seq: 5373 samples, 3923 reference genes with data
+[bundle] Operon sets: REMap stationary, REMap exponential, Uplekar 2013, Roback 2007
+[bundle] Output: /data/github/operon-correlation-browser/examples/tuberculosis/site
+[bundle] Per-gene pages: one redirect page per reference gene, GENE.html
+Open /data/github/operon-correlation-browser/examples/tuberculosis/site/index.html
+REBUILD_DONE

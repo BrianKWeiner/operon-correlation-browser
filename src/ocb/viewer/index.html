@@ -45,9 +45,12 @@
       <span class="navwrap"><button class="btn navarrow back n10" data-step="-10" aria-label="Back 10 genes" title="Back 10 genes (shortcut: {)">&minus;10</button></span><span class="navwrap"><button class="btn navarrow back n5" data-step="-5" aria-label="Back 5 genes" title="Back 5 genes">&minus;5</button></span><span class="navwrap"><button class="btn navarrow back n1" data-step="-1" aria-label="Back 1 gene" title="Back 1 gene (shortcut: [)">&minus;1</button></span>
     </div>
     <div id="organism">
+      <div id="dial-wrap">
+        <svg id="genome-dial" viewBox="0 0 360 148" role="img"
+             aria-label="Map of the chromosome; click to jump there"></svg>
+        <div id="dial-key" aria-label="Gene class colours"></div>
+      </div>
       <div id="center-status" role="status"></div>
-      <svg id="genome-dial" width="84" height="84" role="img"
-           aria-label="Position on the chromosome; click to jump there"></svg>
       <div id="replicon-name"></div>
     </div>
     <div class="navgroup right">
