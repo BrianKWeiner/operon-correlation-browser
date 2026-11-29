@@ -50,3 +50,42 @@ def test_console_entry_point():
         [sys.executable, "-m", "ocb.cli", "--version"], capture_output=True, text=True, check=True
     )
     assert out.stdout.startswith("ocb ")
+
+
+def test_serve_needs_a_built_site(tmp_path):
+    assert main(["serve", str(tmp_path), "--no-browser"]) == 1
+
+
+def test_serve_serves_index(tmp_path):
+    import threading
+    import urllib.request
+
+    (tmp_path / "index.html").write_text("<p>ok</p>")
+
+    servers = []
+
+    import http.server
+
+    orig = http.server.ThreadingHTTPServer
+
+    class Capture(orig):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            servers.append(self)
+
+    http.server.ThreadingHTTPServer = Capture
+    try:
+        t = threading.Thread(
+            target=main, args=(["serve", str(tmp_path), "--port", "0", "--no-browser"],)
+        )
+        t.start()
+        for _ in range(100):
+            if servers:
+                break
+            threading.Event().wait(0.02)
+        port = servers[0].server_port
+        assert urllib.request.urlopen(f"http://127.0.0.1:{port}/").read() == b"<p>ok</p>"
+        servers[0].shutdown()
+        t.join(5)
+    finally:
+        http.server.ThreadingHTTPServer = orig

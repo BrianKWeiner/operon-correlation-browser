@@ -97,6 +97,16 @@ expression:
 
 Several expression data sets can sit side by side (for example microarray and RNA-seq); the viewer shows a switch between them.
 
+### Viewing and sharing a browser
+
+The site needs no server: double-click `index.html`. To share it with others on your network, or if your browser restricts local files, serve it:
+
+```bash
+ocb serve my_genome/site                    # this computer only, opens a browser
+ocb serve my_genome/site --host 0.0.0.0     # reachable from other computers on the network
+scripts/serve.sh my_genome/site 8000        # the same with plain Python, no ocb install
+```
+
 ### Putting a browser online
 
 The site is plain HTML, JavaScript and data files, so any static host works, including GitHub Pages. Correlations are stored only for nearby gene pairs (30 genes either side), which keeps the main data file small; per-sample values for the scatter plots load only when a diamond is clicked. Mark any data set you are not allowed to redistribute with `redistribute: false`, then build the public version with:
