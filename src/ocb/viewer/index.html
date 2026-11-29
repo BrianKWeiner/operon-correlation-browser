@@ -12,9 +12,11 @@
     <h1 id="title">OPERON CORRELATION BROWSER</h1>
     <div id="tools">
       <form id="search" role="search">
-        <input id="search-box" type="search" list="gene-list" autocomplete="off"
-               placeholder="Find gene: locus tag or name" aria-label="Find gene by locus tag or name"
-               title="Find a gene (shortcut: /)">
+        <input id="search-box" type="search" autocomplete="off" spellcheck="false"
+               role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-list"
+               placeholder="Find gene: Rv tag, name or product" aria-label="Find gene by locus tag, gene name or product"
+               title="Find a gene by locus tag, gene name or product words, e.g. Rv1304, atpB, ATP synthase (shortcut: /)">
+        <ul id="search-list" role="listbox" aria-label="Matching genes" hidden></ul>
         <button type="submit" class="btn">Go</button>
       </form>
       <div class="pop">
@@ -59,7 +61,6 @@
     <span class="note">Same color = ortholog of the reference gene above; black = no ortholog among the genes in view.</span>
   </div>
   <svg id="cmp" aria-label="Neighborhoods of the orthologs in related genomes"></svg>
-  <datalist id="gene-list"></datalist>
   <p id="sr-status" class="sr-only" aria-live="polite"></p>
 </div>
 

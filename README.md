@@ -10,6 +10,29 @@ Genes that work together in bacteria often sit next to each other and are transc
 
 *Centered on acpM in the fabD–acpM–kasA–kasB–accD6 cluster, which makes mycolic acids for the mycobacterial cell wall. The red band of diamonds along the base marks the strongly co-expressed genes; the operon bars below them show two published predictions; the rows at the bottom show the same genes, in the same colors, still side by side in four of five related genomes.*
 
+## Quick start
+
+**Look at the tuberculosis browser** (no install beyond Python 3 and curl):
+
+```bash
+git clone https://github.com/BrianKWeiner/operon-correlation-browser
+cd operon-correlation-browser
+scripts/get_demo.sh            # downloads the prebuilt site from the latest release and opens it
+```
+
+**Build a browser for your own genome:**
+
+```bash
+pip install git+https://github.com/BrianKWeiner/operon-correlation-browser
+ocb init my_genome             # writes my_genome/config.yaml (commented) and my_genome/data/
+#   put your GenBank files and expression matrix in my_genome/data/, edit the paths in config.yaml
+ocb validate my_genome/config.yaml
+ocb build my_genome/config.yaml
+ocb serve my_genome/site       # or double-click my_genome/site/index.html
+```
+
+The sections below explain [what the picture shows](#reading-the-picture) and [what each input file looks like](#3-add-your-files).
+
 ## Reading the picture
 
 - **The triangle** is a heat map of co-expression. Each diamond is the Pearson correlation between the two genes at the ends of its diagonals, measured across every sample in the expression data. Diamonds along the bottom compare next-door neighbors; higher rows compare genes further apart. Red means the two genes rise and fall together; blue means they move in opposite directions.
@@ -19,7 +42,7 @@ Genes that work together in bacteria often sit next to each other and are transc
 
 Interacting with the browser:
 
-- **Navigate** with the arrow buttons (1, 5 or 10 genes), the search box (locus tag or gene name), the keyboard (`[` `]` `{` `}`, `/` to search), or by clicking any gene to center it. Every view has its own link.
+- **Navigate** with the arrow buttons (1, 5 or 10 genes; hovering one makes its target gene blink), the search box (locus tag, gene name or product words such as "ATP synthase", with suggestions as you type), the keyboard (`[` `]` `{` `}`, `/` to search), or by clicking any gene to center it. Every view has its own link.
 - **Click a diamond** for a scatter plot of the two genes across all samples, colored by experimental condition (below).
 - **Click the center gene** for its protein domains next to those of its orthologs (below).
 - **Display options** switch the color scale, choose operon tracks, and turn on transcription start sites and 3' ends where a data set has them.

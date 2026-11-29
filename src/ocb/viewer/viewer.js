@@ -1592,52 +1592,116 @@
   const msg = document.getElementById("search-msg");
   function say(html, ok) { msg.innerHTML = html; msg.classList.toggle("ok", !!ok); }
   function goTo(hit) { state.rep = hit.rep; state.center = hit.idx; render(true); }
-  function suggestions(q) {
-    const out = [], seen = new Set();
-    const add = function (k) {
-      const hit = geneLookup.get(k), g = ref.replicons[hit.rep].genes[hit.idx];
-      if (!seen.has(g.id) && out.length < 6) { seen.add(g.id); out.push(g); }
-    };
-    geneLookup.forEach(function (_, k) { if (k.indexOf(q) === 0) add(k); });
-    geneLookup.forEach(function (_, k) { if (k.indexOf(q) > 0) add(k); });
+  // Search index over the reference genes: locus tag, gene name and aliases, and product words.
+  const searchIndex = [];
+  ref.replicons.forEach(function (rep, r) {
+    rep.genes.forEach(function (g, i) {
+      const names = [g.name].concat(g.aliases || []).filter(function (x) { return x && x !== g.id; });
+      const product = g.product || "";
+      searchIndex.push({ g: g, hit: { rep: r, idx: i }, id: g.id.toLowerCase(),
+        names: names.map(function (x) { return x.toLowerCase(); }), product: product.toLowerCase(),
+        words: product.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean) });
+    });
+  });
+  /** Ranked matches: locus tag, then gene name, then every typed word starting a product word. */
+  function suggestions(q, limit) {
+    q = q.trim().toLowerCase();
+    if (!q) return [];
+    const qw = q.split(/[^a-z0-9]+/).filter(Boolean);
+    const scored = [];
+    searchIndex.forEach(function (e) {
+      let s = null, why = null;
+      if (e.id === q) s = 0;
+      else if (e.names.indexOf(q) >= 0) { s = 1; why = "name"; }
+      else if (e.id.indexOf(q) === 0) s = 2 + e.id.length / 100;
+      else if (e.names.some(function (n) { return n.indexOf(q) === 0; })) { s = 3; why = "name"; }
+      else if (qw.length && qw.every(function (w) { return e.words.some(function (x) { return x.indexOf(w) === 0; }); })) {
+        s = 4 + e.product.indexOf(qw[0]) / 1000; why = "product";
+      } else if (e.id.indexOf(q) > 0 || e.names.some(function (n) { return n.indexOf(q) > 0; })) s = 5;
+      else if (q.length >= 3 && e.product.indexOf(q) >= 0) { s = 6; why = "product"; }
+      if (s !== null) scored.push({ e: e, s: s, why: why });
+    });
+    scored.sort(function (a, b) { return a.s - b.s || a.e.hit.rep - b.e.hit.rep || a.e.hit.idx - b.e.hit.idx; });
+    scored.total = scored.length;
+    const out = scored.slice(0, limit || 12);
+    out.total = scored.length;
     return out;
   }
+  function highlight(text, q) {
+    const words = q.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    let html = esc(text);
+    words.forEach(function (w) {
+      html = html.replace(new RegExp("(^|[^a-z0-9>])(" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")", "i"), "$1<mark>$2</mark>");
+    });
+    return html;
+  }
   const box = document.getElementById("search-box");
+  const list = document.getElementById("search-list");
+  let listItems = [], active = -1;
+  function closeList() { list.hidden = true; box.setAttribute("aria-expanded", "false"); box.removeAttribute("aria-activedescendant"); active = -1; }
+  function choose(m) {
+    closeList();
+    box.value = m.g.id;
+    goTo(m.hit);
+    say("Centered on " + esc(m.g.id) + (m.g.name ? " " + esc(m.g.name) : "") + (m.g.product ? ": " + esc(m.g.product) : ""), true);
+  }
+  function setActive(k) {
+    active = k;
+    Array.from(list.children).forEach(function (li, j) { li.setAttribute("aria-selected", j === k ? "true" : "false"); });
+    if (k >= 0 && list.children[k]) { box.setAttribute("aria-activedescendant", list.children[k].id); list.children[k].scrollIntoView({ block: "nearest" }); }
+  }
+  function openList() {
+    const q = box.value;
+    const res = suggestions(q, 12);
+    listItems = res.map(function (x) { return x.e; });
+    listItems.total = res.total;
+    list.innerHTML = "";
+    if (!listItems.length) { closeList(); return; }
+    listItems.forEach(function (m, k) {
+      const li = document.createElement("li");
+      li.id = "search-opt-" + k; li.setAttribute("role", "option");
+      li.innerHTML = "<b>" + highlight(m.g.id, q) + "</b>" + (m.g.name && m.g.name !== m.g.id ? " <i>" + highlight(m.g.name, q) + "</i>" : "") +
+        "<span class='prod'>" + highlight(m.g.product || "", q) + "</span>";
+      li.addEventListener("mousedown", function (e) { e.preventDefault(); choose(m); });
+      li.addEventListener("mousemove", function () { if (active !== k) setActive(k); });
+      list.appendChild(li);
+    });
+    if (listItems.total > listItems.length) {
+      const li = document.createElement("li");
+      li.className = "more"; li.setAttribute("aria-hidden", "true");
+      li.textContent = (listItems.total - listItems.length).toLocaleString() + " more: keep typing to narrow";
+      list.appendChild(li);
+    }
+    list.hidden = false;
+    box.setAttribute("aria-expanded", "true");
+    setActive(-1);
+  }
+  box.addEventListener("input", openList);
+  box.addEventListener("focus", function () { if (box.value.trim()) openList(); });
+  box.addEventListener("blur", function () { setTimeout(closeList, 100); });
+  box.addEventListener("keydown", function (e) {
+    if (list.hidden) { if (e.key === "ArrowDown" && box.value.trim()) { openList(); e.preventDefault(); } return; }
+    if (e.key === "ArrowDown") { e.preventDefault(); setActive(Math.min(listItems.length - 1, active + 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActive(Math.max(-1, active - 1)); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeList(); }
+    else if (e.key === "Enter" && active >= 0) { e.preventDefault(); choose(listItems[active]); }
+  });
   document.getElementById("search").addEventListener("submit", function (e) {
     e.preventDefault();
     const raw = box.value.trim(), q = raw.toLowerCase();
     if (!q) { say(""); return; }
-    const hit = geneLookup.get(q);
-    if (hit) {
-      goTo(hit);
-      const g = ref.replicons[hit.rep].genes[hit.idx];
-      say("Centered on " + esc(g.id) + (g.name ? " " + esc(g.name) : ""), true);
+    const exact = geneLookup.get(q);
+    const ms = suggestions(raw, 6);
+    // An exact locus tag or name wins; otherwise a single match, or the best of several.
+    const pick = exact ? searchIndex.find(function (x) { return x.hit.rep === exact.rep && x.hit.idx === exact.idx; }) : (ms.length ? ms[0].e : null);
+    if (pick) {
+      choose({ g: pick.g, hit: pick.hit });
+      if (!exact && ms.total > 1) say("Centered on " + esc(pick.g.id) + (pick.g.name ? " " + esc(pick.g.name) : "") + ", the best of " + ms.total + " matches for “" + esc(raw) + "”. Pick another from the list as you type.", true);
       box.select();
       return;
     }
-    const s = suggestions(q);
-    say("No gene “" + esc(raw) + "” in " + esc(ref.display_name) + "." + (s.length ? " Did you mean" : ""));
-    s.forEach(function (g) {
-      const b = document.createElement("button");
-      b.type = "button"; b.className = "btn outline small";
-      b.textContent = g.id + (g.name ? " " + g.name : "");
-      b.addEventListener("click", function () { box.value = g.id; goTo(geneLookup.get(g.id.toLowerCase())); say(""); });
-      msg.appendChild(b);
-    });
+    say("No gene matches “" + esc(raw) + "” in " + esc(ref.display_name) + " (searched locus tags, gene names and products).");
   });
-  // Autocomplete from the gene list (native datalist: works offline).
-  (function () {
-    const dl = document.getElementById("gene-list"), frag = document.createDocumentFragment();
-    ref.replicons.forEach(function (rep) {
-      rep.genes.forEach(function (g) {
-        const o = document.createElement("option");
-        o.value = g.id; if (g.name) o.label = g.name;
-        frag.appendChild(o);
-        if (g.name && g.name !== g.id) { const o2 = document.createElement("option"); o2.value = g.name; o2.label = g.id; frag.appendChild(o2); }
-      });
-    });
-    dl.appendChild(frag);
-  })();
   document.getElementById("copy-link").addEventListener("click", function () {
     const url = location.href;
     const done = function () { say("Link to this view copied.", true); };

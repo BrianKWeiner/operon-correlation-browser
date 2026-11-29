@@ -164,3 +164,23 @@ def test_viewer_recenter_slides_and_keeps_colors(page):
     assert len(shared) >= 10 and all(after[g] == f for g, f in shared)
     page.emulate_media(reduced_motion="reduce")
     assert not errors
+
+
+def test_viewer_search_autocompletes_tags_names_and_products(page):
+    pg, errors = page
+    pg.fill("#search-box", "")
+    pg.type("#search-box", "SYN012")
+    opts = pg.locator("#search-list li[role=option]")
+    assert opts.count() > 1 and opts.first.text_content().startswith(
+        "SYN012"
+    )  # locus-tag prefix first
+    pg.fill("#search-box", "")
+    pg.type("#search-box", "trna")  # a product word
+    assert "tRNA" in opts.first.text_content()
+    target = opts.first.text_content()[:7]
+    pg.keyboard.press("ArrowDown")
+    pg.keyboard.press("Enter")
+    pg.wait_for_timeout(50)
+    assert pg.evaluate("location.hash").startswith("#" + target)
+    assert pg.locator("#search-list").is_hidden()
+    assert errors == []

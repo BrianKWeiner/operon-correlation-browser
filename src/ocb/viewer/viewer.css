@@ -186,3 +186,15 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
 @keyframes nav-blink { 0%, 100% { stroke: #000; stroke-width: 3.5; } 50% { stroke: var(--accent); stroke-width: 1; } }
 .gene.nav-target path { animation: nav-blink 0.8s ease-in-out infinite; stroke-dasharray: none; }
 @media (prefers-reduced-motion: reduce) { .gene.nav-target path { animation: none; stroke: var(--accent); stroke-width: 3.5; } }
+
+/* Gene search suggestions */
+#search { position: relative; }
+#search-box { width: 260px; }
+#search-list { position: absolute; top: 30px; left: 0; z-index: 30; width: 440px; max-height: 360px; overflow-y: auto; margin: 0; padding: 4px 0;
+  list-style: none; background: #fff; border: 1px solid var(--line); border-radius: 3px; box-shadow: 0 6px 18px rgba(0,0,0,.15); font-size: 12px; }
+#search-list[hidden] { display: none; }
+#search-list li { padding: 4px 10px; cursor: pointer; line-height: 1.35; }
+#search-list li[aria-selected="true"], #search-list li:hover { background: #e3ebf7; }
+#search-list li .prod { display: block; color: var(--ink-3); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#search-list li.more { color: var(--ink-3); font-style: italic; cursor: default; background: none; }
+#search-list mark { background: #fff1a8; color: inherit; padding: 0; }
