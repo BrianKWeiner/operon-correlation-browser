@@ -6,7 +6,7 @@ Genes that work together in bacteria often sit next to each other and are transc
 
 `ocb` builds that browser for any prokaryotic genome from a GenBank file, related genomes and an expression matrix. The result is a static web site: open `index.html` in a browser, with no server, database or internet connection needed. The repository includes a complete *Mycobacterium tuberculosis* H37Rv example.
 
-![The browser centered on acpM (Rv2244) in M. tuberculosis H37Rv](docs/images/browser.png)
+![The browser centered on acpM (Rv2244) in M. tuberculosis H37Rv](docs/images/browser_2026-11-28.png)
 
 *Centered on acpM in the fabD–acpM–kasA–kasB–accD6 cluster, which makes mycolic acids for the mycobacterial cell wall. The red band of diamonds along the base marks the strongly co-expressed genes; the operon bars below them show two published predictions; the rows at the bottom show the same genes, in the same colors, still side by side in four of five related genomes. The switch at the top right of the triangle shows the same view from the microarray data, the RNA-seq data, or both combined.*
 
@@ -86,7 +86,7 @@ Interacting with the browser:
 
 ### Which experiments drive a correlation?
 
-![Scatter plot of fhaB against fhaA, colored by condition class](docs/images/scatter.png)
+![Scatter plot of fhaB against fhaA, colored by condition class](docs/images/scatter_2026-11-28.png)
 
 A correlation summarizes many experiments, and it can come mostly from one kind of condition. Clicking a diamond opens every sample as a point, colored by condition class (hypoxia, drugs, starvation and so on), with the correlation within each class on the right. A test then asks whether any class differs from the rest. Each experiment series contributes one vote per class, because samples within a series are not independent, and the class labels are shuffled 2,000 times to see how often a difference this large arises by chance. Classes that stand out get a ▲ or ▼ with stars; the line at the top names the strongest. In the example, fhaB and fhaA are only weakly correlated overall (r = 0.31), and the pair correlates more strongly within drug-treatment experiments.
 
@@ -94,7 +94,7 @@ Treat the stars as leads, not findings. They correct only across the classes of 
 
 ### What does a hypothetical protein do?
 
-![Gene panel for Rv3717, a hypothetical protein, with its orthologs' domains](docs/images/gene_panel.png)
+![Gene panel for Rv3717, a hypothetical protein, with its orthologs' domains](docs/images/gene_panel_2026-11-28.png)
 
 Many genes are annotated only as "hypothetical protein" in the reference genome, while their orthologs in other species carry a real annotation. Clicking the center gene lines up the protein domain architecture (Pfam) of the gene and its orthologs, drawn to scale, with COG functional categories. A yellow box gathers the clues, and a **3D** badge beside each protein opens its AlphaFold predicted structure. Rv3717 above, a "hypothetical protein" in H37Rv, is an N-acetylmuramoyl-L-alanine amidase (a cell-wall hydrolase) in all five related genomes and carries the matching Pfam domain.
 
