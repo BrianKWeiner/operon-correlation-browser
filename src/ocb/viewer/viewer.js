@@ -1099,6 +1099,14 @@
         "h" + -(w - a) + "z"
       : "M" + (x + w) + "," + y + "h" + -(w - a) + "l" + -a + "," + h / 2 + "l" + a + "," + h / 2 +
         "h" + (w - a) + "z";
+    // The same shape filled and placed behind the genes, so the gaps between them read as one
+    // continuous transcript instead of white page showing through.
+    const anchor = geneNodes.find(function (n) { return n && n.parentNode; });
+    if (anchor) {
+      const fillG = el("g", { class: "unit-arrow" }, null);
+      el("path", { d: d, fill: "var(--unit-fill)", stroke: "none" }, fillG);
+      anchor.parentNode.insertBefore(fillG, anchor);
+    }
     const g = el("g", { class: "unit-arrow" }, svg);
     el("path", { d: d, fill: "none", stroke: "var(--fig-bg)", "stroke-width": 6,
                  "stroke-linejoin": "round" }, g);  // fmt: skip
@@ -1526,7 +1534,9 @@
       const b = document.createElement("button");
       b.type = "button";
       b.innerHTML = "<span class='ds-name'>" + esc(d.short_name || d.name) + "</span>" + datasetIconHtml(d, 16);
-      b.title = d.name + (d.samples ? " (" + d.samples.toLocaleString() + " samples)" : "") + (d.source ? "\n" + d.source : "");
+      const dr = dynamicRangeNote(d);
+      b.title = d.name + (d.samples ? " (" + d.samples.toLocaleString() + " samples)" : "") +
+        (dr ? "\n\n" + dr : "") + (d.source ? "\n\n" + d.source : "");  // fmt: skip
       b.setAttribute("aria-pressed", d.key === corrSet.key ? "true" : "false");
       b.addEventListener("click", function () { state.dataset = d.key; renderOptions(); render(); });
       box.appendChild(b);
@@ -1830,10 +1840,39 @@
     return f;
   }
   /** A row of radio cards: [{value, label, sub, icon (html)}]. */
+  /**
+   * Why r runs hotter on one technology than another. Dynamic range is the span between the
+   * lowest and the highest expression a method can still tell apart; a narrow one squeezes real
+   * differences together, which pulls correlations toward zero.
+   */
+  function dynamicRangeNote(d) {
+    const k = ((d.key || "") + " " + (d.short_name || d.name || "")).toLowerCase();
+    const combined = /combin|both|merged/.test(k);
+    const rna = /rna.?seq|rnaseq/.test(k);
+    const array = /array|chip|affy|agilent/.test(k);
+    if (combined) {
+      return "Both technologies pooled, so its dynamic range, and the spread of its " +
+        "correlations, sits between the two, nearest whichever compendium contributes more " +
+        "samples.";  // fmt: skip
+    }
+    if (rna) {
+      return "RNA-seq counts reads, so it separates expression levels over a wide dynamic range: " +
+        "the span between the faintest and the strongest signal it can still tell apart. Part of " +
+        "why r reaches more extreme values here is that range, not tighter biology.";
+    }
+    if (array) {
+      return "A microarray reads fluorescence from probes, which saturate at the top of their " +
+        "range and sink into background at the bottom. That narrower dynamic range compresses " +
+        "real differences between samples, so r is pulled toward zero relative to RNA-seq.";
+    }
+    return "";
+  }
+
   function cards(parent, name, items, value, onChange, compact) {
     const row = document.createElement("div"); row.className = "cards" + (compact ? " compact" : ""); row.setAttribute("role", "radiogroup");
     items.forEach(function (it) {
       const l = document.createElement("label"); l.className = "card" + (it.value === value ? " on" : "");
+      if (it.title) l.title = it.title;
       const i = document.createElement("input"); i.type = "radio"; i.name = name; i.value = it.value; i.checked = it.value === value;
       i.addEventListener("change", function () { if (i.checked) { onChange(it.value); renderOptions(); render(); } });
       l.appendChild(i);
@@ -1873,7 +1912,10 @@
     const sets = D.correlations.datasets;
     if (sets.length > 1) {
       cards(section(body, "Expression data", "data", true), "opt-ds", sets.map(function (d) {
-        return { value: d.key, label: d.short_name || d.name, sub: d.samples ? d.samples.toLocaleString() + " samples" : "", icon: datasetIconHtml(d, datasetIcon(d) === "combined" ? 20 : 26) };
+        return { value: d.key, label: d.short_name || d.name,
+                 sub: d.samples ? d.samples.toLocaleString() + " samples" : "",
+                 title: dynamicRangeNote(d),
+                 icon: datasetIconHtml(d, datasetIcon(d) === "combined" ? 20 : 26) };  // fmt: skip
       }), (sets.find(function (d) { return d.key === state.dataset; }) || sets.find(function (d) { return d.key === D.correlations.default; }) || sets[0]).key,
       function (v) { state.dataset = v; });
     }

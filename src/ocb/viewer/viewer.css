@@ -20,6 +20,7 @@
   --track: #eceef1;
   --band: #e3ebf7;
   --band-soft: #eef3fa;
+  --unit-fill: #15151a;
   --page-bg: #f6f6f8;
   --glass: rgba(255, 255, 255, 0.66);
   --glass-line: rgba(0, 0, 0, 0.10);
@@ -40,6 +41,7 @@
   --track: #24242b;
   --band: #46506a;
   --band-soft: #2b3040;
+  --unit-fill: #5c6378;
   --page-bg: #121216;
   --glass: rgba(32, 32, 38, 0.62);
   --glass-line: rgba(255, 255, 255, 0.12);
@@ -276,7 +278,7 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
 /* Operon bars center their operon when clicked */
 .opbar { cursor: pointer; }
 .opbar:hover, .opbar:focus { stroke: #000; stroke-width: 1.5; outline: none; }
-.genename.hl { fill: #000; font-weight: bold; }
+.genename.hl { fill: var(--fig-ink); font-weight: bold; }
 .gene.hl text { font-weight: 900; }
 .domlink { cursor: pointer; }
 .domlink:hover rect, .domlink:focus rect { stroke: #000; stroke-width: 2; }
@@ -458,5 +460,5 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
   grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); gap: 0 12px; align-items: start; }
 @media (max-width: 560px) { #options-body .opt-row { grid-template-columns: 1fr; } }
 /* Gene symbols step down while a whole-unit arrow is drawn over their row */
-.name-dropped { transform: translateY(7px); font-weight: 700; fill: var(--fig-ink); }
+.genename.name-dropped { transform: translateY(7px); font-weight: 700; fill: var(--fig-ink); }
 @media (prefers-reduced-motion: no-preference) { .genename { transition: transform .12s; } }
