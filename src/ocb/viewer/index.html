@@ -32,31 +32,29 @@
   </header>
   <p id="explain">
     Each diamond is the expression correlation (Pearson r) of the two genes at the ends of its diagonals.
-    Hover or focus a diamond to see r; click it for a per-sample scatter plot. Click a gene to center on it; click the center gene for its protein domains and orthologs.
+    <span class="explain-more"><details><summary>How to read this</summary>
+      Hover or focus a diamond to see r; click it for a per-sample scatter plot. Click a gene to center on it;
+      click the center gene for its protein domains and orthologs. The bar below is the whole chromosome:
+      click anywhere on it to jump, or click a coloured marker to go to that group of genes.
+    </details></span>
   </p>
   <p id="search-msg" role="status" aria-live="polite"></p>
 
+  <div id="genome-bar-wrap">
+    <div id="organism-line"><span id="organism-name"></span><span id="center-status" role="status"></span></div>
+    <svg id="genome-bar" role="img" aria-label="The whole chromosome; click to jump there"></svg>
+    <div id="dial-key" aria-label="Gene class colours"></div>
+  </div>
+
+  <div id="figure">
   <nav id="nav" aria-label="Move along the chromosome">
     <div class="navgroup">
-      <div class="navlabel"><span class="accent">Back</span> by N genes</div>
       <span class="navwrap"><button class="btn navarrow back n10" data-step="-10" aria-label="Back 10 genes" title="Back 10 genes (shortcut: {)">&minus;10</button></span><span class="navwrap"><button class="btn navarrow back n5" data-step="-5" aria-label="Back 5 genes" title="Back 5 genes">&minus;5</button></span><span class="navwrap"><button class="btn navarrow back n1" data-step="-1" aria-label="Back 1 gene" title="Back 1 gene (shortcut: [)">&minus;1</button></span>
     </div>
-    <div id="organism">
-      <div id="dial-wrap">
-        <svg id="genome-dial" viewBox="0 0 360 148" role="img"
-             aria-label="Map of the chromosome; click to jump there"></svg>
-        <div id="dial-key" aria-label="Gene class colours"></div>
-      </div>
-      <div id="center-status" role="status"></div>
-      <div id="replicon-name"></div>
-    </div>
     <div class="navgroup right">
-      <div class="navlabel"><span class="accent">Forward</span> by N genes</div>
       <span class="navwrap"><button class="btn navarrow fwd n1" data-step="1" aria-label="Forward 1 gene" title="Forward 1 gene (shortcut: ])">+1</button></span><span class="navwrap"><button class="btn navarrow fwd n5" data-step="5" aria-label="Forward 5 genes" title="Forward 5 genes">+5</button></span><span class="navwrap"><button class="btn navarrow fwd n10" data-step="10" aria-label="Forward 10 genes" title="Forward 10 genes (shortcut: })">+10</button></span>
     </div>
   </nav>
-
-  <div id="figure">
   <div id="ds-switch" role="group" aria-label="Expression data" hidden></div>
   <svg id="main" role="application" aria-label="Correlation triangle above the reference genes. Arrow keys move between diamonds; Enter opens a scatter plot."></svg>
   </div>

@@ -432,63 +432,53 @@ def test_viewer_predicted_binding_sites(page):
     assert not errors
 
 
-def test_viewer_header_and_genome_dial(page):
-    """The organism leads the page, the browser title is black, and the genome dial marks where
-    the centred gene sits and jumps there when clicked."""
+def test_viewer_header_and_genome_bar(page):
+    """The header is one compact block: the organism names itself above a full-width chromosome
+    bar, the bar carries landmark markers and jumps on click, and the navigation arrows live in
+    the figure rather than above it."""
     pg, errors = page
     assert pg.evaluate("getComputedStyle(document.getElementById('title')).color") == "rgb(0, 0, 0)"
-    # The organism is named once, inside the dial, not again in the top bar.
-    assert pg.locator("#org-name").count() == 0
-    # The status line names the gene and no longer counts it out of the total.
-    status = pg.locator("#center-status").inner_text()
-    assert status.startswith("Centered on") and " of " not in status
-    assert pg.locator("#center-status .cs-gene").count() == 1, "the gene is on its own line"
-
-    dial = pg.locator("#genome-dial")
-    assert dial.count() == 1
-    texts = pg.evaluate("Array.from(document.querySelectorAll('#genome-dial text')).map(t => t.textContent)")
-    assert any("Mb" in t for t in texts), "the dial reports the replicon's size"
-    # The organism is named inside the oval, abbreviated.
+    # One line carries the organism, its size and where we are.
+    line = pg.locator("#organism-line").inner_text()
     full = pg.evaluate("window.OCB_DATA.reference.display_name")
-    assert any(t.startswith(full.split()[0][0] + ". ") for t in texts), texts
+    assert line.startswith(full.split()[0][0] + ". "), line
+    assert "centered on" in line and "Mb" in line
     assert pg.evaluate(
-        "document.querySelector('#genome-dial text').getAttribute('font-style')"
-    ) == "italic", "the organism is italicised, as a species name should be"
-    # Landmark arcs and their colour key, when the build has gene classes.
+        "getComputedStyle(document.querySelector('#organism-name i')).fontStyle"
+    ) == "italic", "a species name is italicised"
+
+    bar = pg.locator("#genome-bar")
+    assert bar.count() == 1
+    # The navigation moved inside the figure, so nothing sits between header and heat map.
+    assert pg.evaluate(
+        "document.getElementById('figure').contains(document.getElementById('nav'))"
+    )
+    assert pg.locator(".navlabel").count() == 0, "the 'Back by N genes' labels are gone"
+
     if pg.evaluate("!!window.OCB_DATA.gene_classes"):
         n_cl = pg.evaluate("window.OCB_DATA.gene_classes.clusters.length")
-        assert pg.locator("#genome-dial .dial-mark").count() == n_cl
+        assert pg.locator("#genome-bar .bar-mark").count() == n_cl
         assert pg.locator("#dial-key .dk-row").count() == pg.evaluate(
             "window.OCB_DATA.gene_classes.legend.length")
-    # Centre near the origin, then click the far side of the outline: it must move away.
-    first = pg.evaluate("window.OCB_DATA.reference.replicons[0].genes[0].id")
-    pg.evaluate(f"location.hash = '#{first}'")
-    pg.wait_for_timeout(250)
-    box = dial.bounding_box()
-    pg.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] * 0.82)
-    pg.wait_for_timeout(350)
-    assert pg.evaluate("location.hash").lstrip("#").split("&")[0] != first
-
-    # Clicking a landmark lands on the middle of that cluster, not its first gene.
-    if pg.evaluate("!!window.OCB_DATA.gene_classes"):
+        # Clicking a landmark lands inside that cluster, not on its first gene by accident.
         cl = pg.evaluate("window.OCB_DATA.gene_classes.clusters[0]")
-        pt = pg.evaluate(
-            """(sel) => {
-                const g = document.querySelector(sel), path = g.querySelector('path');
-                const p = path.getPointAtLength(path.getTotalLength() / 2);
-                const svg = document.getElementById('genome-dial');
-                const b = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal;
-                return {x: b.left + (p.x / vb.width) * b.width,
-                        y: b.top + (p.y / vb.height) * b.height};
-            }""",
-            f"#genome-dial .dial-mark[aria-label^=\"{cl['label']}: {cl['n']} genes\"]",
-        )
-        pg.mouse.click(pt["x"], pt["y"])
+        L = pg.evaluate("window.OCB_DATA.reference.replicons[0].length")
+        box = bar.bounding_box()
+        mid = (cl["start"] + cl["end"]) / 2
+        pg.mouse.click(box["x"] + box["width"] * mid / L, box["y"] + 22)
         pg.wait_for_timeout(350)
         landed = pg.evaluate("location.hash").lstrip("#").split("&")[0]
         ids = pg.evaluate("window.OCB_DATA.reference.replicons[0].genes.map(g => g.id)")
-        i0, i1 = ids.index(cl["first"]), ids.index(cl["last"])
-        assert i0 <= ids.index(landed) <= i1, (landed, cl["first"], cl["last"])
+        assert ids.index(cl["first"]) <= ids.index(landed) <= ids.index(cl["last"])
+
+    # Clicking bare track goes to the nearest gene instead.
+    first = pg.evaluate("window.OCB_DATA.reference.replicons[0].genes[0].id")
+    pg.evaluate(f"location.hash = '#{first}'")
+    pg.wait_for_timeout(250)
+    box = bar.bounding_box()
+    pg.mouse.click(box["x"] + box["width"] * 0.62, box["y"] + 22)
+    pg.wait_for_timeout(350)
+    assert pg.evaluate("location.hash").lstrip("#").split("&")[0] != first
     assert not errors
 
 
@@ -507,4 +497,27 @@ def test_viewer_names_genes_the_data_set_never_measured(page):
         f".map(n => n.getAttribute('aria-label')).filter(t => t.includes('{gene}'))"
     )
     assert any("not measured" in t for t in labels), labels
+    assert not errors
+
+
+def test_viewer_scatter_refuses_to_plot_unmeasured_genes(page):
+    """Clicking a blank diamond says 'Missing data' instead of drawing empty axes."""
+    pg, errors = page
+    nd = pg.evaluate("window.OCB_DATA.correlations.datasets[0].no_data || []")
+    if not nd:
+        pytest.skip("this fixture measures every gene")
+    gene = nd[0]
+    pg.evaluate(f"location.hash = '#{gene}'")
+    pg.wait_for_timeout(250)
+    node = pg.locator(f'#main [aria-label*="{gene}"][aria-label*="not measured"]').first
+    node.click(force=True)
+    pg.wait_for_timeout(500)
+    dlg = pg.locator("dialog[open]")
+    if dlg.count() == 0:
+        pytest.skip("this fixture ships no per-sample values")
+    assert "Missing data" in dlg.locator("#scatter-title").inner_text()
+    body = dlg.locator("#scatter-body")
+    assert "Missing data" in body.inner_text() and "nothing to plot" in body.inner_text()
+    assert body.locator("svg, canvas").count() == 0, "no empty axes are drawn"
+    pg.keyboard.press("Escape")
     assert not errors

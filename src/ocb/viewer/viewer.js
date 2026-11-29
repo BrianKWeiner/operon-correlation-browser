@@ -1006,11 +1006,16 @@
     const view = refView();
     const rep = view.rep;
     const center = rep.genes[view.cols[HALF]];
-    document.getElementById("replicon-name").textContent = ref.replicons.length > 1 ? "(" + rep.name + ")" : "";
-    document.getElementById("center-status").innerHTML = "<span class='cs-lead'>Centered on</span>" +
-      "<span class='cs-gene'><b>" + esc(center.id) + "</b>" +
-      (center.name ? " <i>" + esc(center.name) + "</i>" : "") + "</span>";
-    drawGenomeDial(rep, center);
+    // One line above the bar: what the genome is, how big, and where we are.
+    const L0 = rep.length || 0;
+    document.getElementById("organism-name").innerHTML =
+      "<i>" + esc(shortOrganism(ref.display_name)) + "</i>" +
+      (L0 ? " <span class='dim'>&middot; " + (L0 / 1e6).toFixed(2) + " Mb</span>" : "") +
+      (ref.replicons.length > 1 && rep.name ? " <span class='dim'>&middot; " + esc(rep.name) + "</span>" : "");
+    document.getElementById("center-status").innerHTML =
+      " <span class='dim'>&middot; centered on</span> <b>" + esc(center.id) + "</b>" +
+      (center.name ? " <i>" + esc(center.name) + "</i>" : "");
+    drawGenomeBar(rep, center);
     const linear = rep.topology === "linear";
     document.querySelectorAll("#nav button").forEach(function (b) {
       const s = parseInt(b.dataset.step, 10);
@@ -1315,50 +1320,18 @@
       box.appendChild(b);
     });
   }
-  // ---- Genome dial: an oval map of the replicon ---------------------------------
-  // The centred gene is a red tick at its own coordinate; runs of neighbouring genes in the same
-  // functional class are drawn as coloured arcs outside the oval. The origin is at twelve o'clock.
-  const DIAL_W = 470, DIAL_H = 168;
-  const BOX_W = 430, BOX_H = 128, BOX_R = 34;          // the rounded box, wide and squarish
-  const DIAL_CX = DIAL_W / 2, DIAL_CY = DIAL_H / 2;
-  const BOX_L = DIAL_CX - BOX_W / 2, BOX_T = DIAL_CY - BOX_H / 2;
+  // ---- Genome bar: the whole replicon, left to right -----------------------------
+  // A map, not a progress bar: the track is never filled behind the caret, it carries a
+  // megabase scale, and the class markers break its outline so it cannot read as a divider.
+  const BAR_H = 44, BAR_TRACK = 10, BAR_MARK = 11, BAR_PAD = 2;
+  const BAR_TOP = BAR_MARK + BAR_PAD;             // y of the top of the track
   const CLASSES = D.gene_classes || null;
+  const MIN_MARK = 5;                             // px: narrowest drawable class marker
 
-  // The box is walked by perimeter fraction, starting at top centre and going clockwise, so a
-  // genomic coordinate maps to a real point on the outline rather than to an ellipse angle.
-  const SEG = (function () {
-    const sx = BOX_W / 2 - BOX_R, sy = BOX_H / 2 - BOX_R, q = (Math.PI * BOX_R) / 2;
-    const segs = [
-      { k: "h", len: sx, x0: DIAL_CX, y0: BOX_T, dx: 1, dy: 0, nx: 0, ny: -1 },
-      { k: "c", len: q, cx: BOX_L + BOX_W - BOX_R, cy: BOX_T + BOX_R, a0: -Math.PI / 2 },
-      { k: "v", len: 2 * sy, x0: BOX_L + BOX_W, y0: BOX_T + BOX_R, dx: 0, dy: 1, nx: 1, ny: 0 },
-      { k: "c", len: q, cx: BOX_L + BOX_W - BOX_R, cy: BOX_T + BOX_H - BOX_R, a0: 0 },
-      { k: "h", len: 2 * sx, x0: BOX_L + BOX_W - BOX_R, y0: BOX_T + BOX_H, dx: -1, dy: 0, nx: 0, ny: 1 },
-      { k: "c", len: q, cx: BOX_L + BOX_R, cy: BOX_T + BOX_H - BOX_R, a0: Math.PI / 2 },
-      { k: "v", len: 2 * sy, x0: BOX_L, y0: BOX_T + BOX_H - BOX_R, dx: 0, dy: -1, nx: -1, ny: 0 },
-      { k: "c", len: q, cx: BOX_L + BOX_R, cy: BOX_T + BOX_R, a0: Math.PI },
-      { k: "h", len: sx, x0: BOX_L + BOX_R, y0: BOX_T, dx: 1, dy: 0, nx: 0, ny: -1 },
-    ];
-    let total = 0;
-    segs.forEach(function (sg) { sg.at = total; total += sg.len; });
-    return { segs: segs, total: total };
-  })();
-
-  /** Point on the outline at perimeter fraction t, pushed `grow` px outwards. */
-  function boxPoint(t, grow) {
-    let d = ((t % 1) + 1) % 1 * SEG.total;
-    for (let i = 0; i < SEG.segs.length; i++) {
-      const sg = SEG.segs[i];
-      if (d > sg.len && i < SEG.segs.length - 1) { d -= sg.len; continue; }
-      if (sg.k === "c") {
-        const a = sg.a0 + d / BOX_R;
-        return [sg.cx + (BOX_R + grow) * Math.cos(a), sg.cy + (BOX_R + grow) * Math.sin(a)];
-      }
-      return [sg.x0 + sg.dx * d + sg.nx * grow, sg.y0 + sg.dy * d + sg.ny * grow];
-    }
-    return [DIAL_CX, BOX_T - grow];
+  function barWidth() {
+    const svg = document.getElementById("genome-bar");
+    return svg ? Math.max(320, svg.clientWidth || svg.getBoundingClientRect().width || 900) : 900;
   }
-
   /** "Mycobacterium tuberculosis H37Rv" becomes "M. tuberculosis H37Rv". */
   function shortOrganism(name) {
     const parts = String(name || "").split(/\s+/).filter(Boolean);
@@ -1366,82 +1339,51 @@
     return parts[0][0].toUpperCase() + ". " + parts.slice(1).join(" ");
   }
 
-  function dialFrac(pos, length) { return pos / Math.max(1, length); }
-  const MIN_ARC = 0.004;   // shortest drawable arc, as a fraction of the outline
-  /** [lo, hi] in bases that a cluster's arc actually covers on screen, centred on the cluster. */
-  function paintedSpan(c, length) {
-    const lo = Math.min(c.start, c.end), hi = Math.max(c.start, c.end);
-    const mid = (lo + hi) / 2, half = Math.max((hi - lo) / 2, (MIN_ARC * length) / 2);
-    return [mid - half, mid + half];
-  }
-  /** Path along the outline from fraction t0 to t1, offset outwards by `grow`. */
-  function dialArc(t0, t1, grow) {
-    const steps = Math.max(2, Math.ceil((t1 - t0) * SEG.total / 3));
-    let d = "";
-    for (let i = 0; i <= steps; i++) {
-      const pt = boxPoint(t0 + ((t1 - t0) * i) / steps, grow);
-      d += (i ? "L" : "M") + pt[0].toFixed(1) + "," + pt[1].toFixed(1);
-    }
-    return d;
-  }
-
-  /** Centre the view on the middle of a landmark cluster. */
-  function goToCluster(c) {
-    const a = findRefGene(c.first), b = findRefGene(c.last);
-    if (!a) return;
-    state.rep = a.rep;
-    state.center = b && b.rep === a.rep ? Math.round((a.idx + b.idx) / 2) : a.idx;
-    render(true);
-  }
-
-  function drawGenomeDial(rep, center) {
-    const svg = document.getElementById("genome-dial");
+  let barHover = null;
+  function drawGenomeBar(rep, center) {
+    const svg = document.getElementById("genome-bar");
     if (!svg) return;
+    const W = barWidth();
+    svg.setAttribute("viewBox", "0 0 " + W + " " + BAR_H);
+    svg.setAttribute("height", BAR_H);
     svg.innerHTML = "";
-    svg.setAttribute("viewBox", "0 0 " + DIAL_W + " " + DIAL_H);
     const L = rep.length || (rep.genes.length ? rep.genes[rep.genes.length - 1].end : 1);
-    // The background catches clicks anywhere on the face. It goes in first so the landmark
-    // arcs drawn later sit on top of it and get their own clicks.
-    const hit = el("rect", { x: 0, y: 0, width: DIAL_W, height: DIAL_H, fill: "transparent" }, svg);
-    el("rect", { x: BOX_L, y: BOX_T, width: BOX_W, height: BOX_H, rx: BOX_R, ry: BOX_R,
-                 fill: "#fff", stroke: "#c3c8ce", "stroke-width": 2,
-                 "pointer-events": "none" }, svg);  // fmt: skip
-    // The organism, abbreviated, sits inside the oval; the replicon name only when there is
-    // more than one, since "chromosome" on its own says nothing useful.
-    const nm = el("text", { x: DIAL_CX, y: DIAL_CY + 4, "text-anchor": "middle", "font-size": 15,
-                            "font-weight": 600, fill: "#333" }, svg);  // fmt: skip
-    nm.setAttribute("font-style", "italic");
-    nm.setAttribute("pointer-events", "none");
-    nm.textContent = shortOrganism(ref.display_name);
-    const sub = (L / 1e6).toFixed(2) + " Mb" +
-      (ref.replicons.length > 1 && rep.name ? " \u00b7 " + rep.name : "");
-    const mb = el("text", { x: DIAL_CX, y: DIAL_CY + 20, "text-anchor": "middle", "font-size": 10,
-                            fill: "#9aa0a6" }, svg);  // fmt: skip
-    mb.textContent = sub;
-    mb.setAttribute("pointer-events", "none");
+    const xOf = function (pos) { return (pos / Math.max(1, L)) * W; };
+
+    // Background catches every click; drawn first so markers and caret sit above it.
+    const hit = el("rect", { x: 0, y: 0, width: W, height: BAR_H, fill: "transparent" }, svg);
+    el("rect", { x: 0, y: BAR_TOP, width: W, height: BAR_TRACK, rx: 2, fill: "#f2f4f6",
+                 stroke: "#c3c8ce", "stroke-width": 1, "pointer-events": "none" }, svg);  // fmt: skip
+
+    // Megabase scale: a map has coordinates, a progress bar does not.
+    const step = L > 6e6 ? 1e6 : L > 2e6 ? 5e5 : 2e5;
+    for (let pos = step; pos < L; pos += step) {
+      const x = xOf(pos);
+      el("line", { x1: x, y1: BAR_TOP + BAR_TRACK, x2: x, y2: BAR_TOP + BAR_TRACK + 3,
+                   stroke: "#c3c8ce", "pointer-events": "none" }, svg);  // fmt: skip
+      const t = el("text", { x: x, y: BAR_H - 1, "text-anchor": "middle", "font-size": 8,
+                             fill: "#9aa0a6", "pointer-events": "none" }, svg);  // fmt: skip
+      t.textContent = (pos / 1e6).toFixed(step < 1e6 ? 1 : 0);
+    }
+    // The origin is marked at both ends, so the wrap of a circular replicon is stated.
     if (rep.topology !== "linear") {
-      const z = el("text", { x: DIAL_CX, y: BOX_T - 7, "text-anchor": "middle",
-                             "font-size": 8, fill: "#9aa0a6" }, svg);  // fmt: skip
-      z.textContent = "0";
+      ["0", "0"].forEach(function (lab, k) {
+        const t = el("text", { x: k ? W - 1 : 1, y: BAR_H - 1, "text-anchor": k ? "end" : "start",
+                               "font-size": 8, fill: "#9aa0a6", "pointer-events": "none" }, svg);  // fmt: skip
+        t.textContent = lab;
+      });
     }
 
-    // Landmark arcs, one per cluster of neighbouring genes in the same class.
+    // Class markers, straddling the top edge of the track.
     if (CLASSES && CLASSES.clusters) {
       const col = {};
       CLASSES.legend.forEach(function (c) { col[c.label] = c.color; });
       CLASSES.clusters.forEach(function (c) {
         if (c.rep !== rep.id) return;
-        // Short clusters are padded about their own midpoint, not extended forwards, so the
-        // painted arc stays centred on where the genes actually are.
-        const sp = paintedSpan(c, L);
-        const a0 = sp[0] / L, a1 = sp[1] / L;
-        const g = el("g", { class: "dial-mark", role: "img", tabindex: "-1" }, svg);
-        el("path", { d: dialArc(a0, a1, 7), fill: "none", stroke: col[c.label] || "#888",
-                     "stroke-width": 7, "stroke-linecap": "round" }, g);
-        // Arcs carry no pointer target of their own: at this scale neighbouring clusters sit a
-        // couple of pixels apart, so their hit areas would overlap and whichever was drawn last
-        // would win. Clicks go to the background instead, which resolves the cluster from the
-        // coordinate under the pointer and takes the tightest one containing it.
+        const sp = paintedSpan(c, L, W);
+        const g = el("g", { class: "bar-mark", role: "img", tabindex: "-1" }, svg);
+        el("rect", { x: xOf(sp[0]), y: BAR_MARK - 7, width: Math.max(MIN_MARK, xOf(sp[1]) - xOf(sp[0])),
+                     height: 13, rx: 2, fill: col[c.label] || "#888" }, g);  // fmt: skip
         g.setAttribute("aria-label", c.label + ": " + c.n + " genes, " + c.first + " to " + c.last);
         g.addEventListener("keydown", function (e) {
           if (e.key === "Enter" || e.key === " ") { e.preventDefault(); goToCluster(c); }
@@ -1449,49 +1391,28 @@
       });
     }
 
-    // The centred gene.
+    // The current view: a caret descending onto the track from above.
     const mid = (center.start + center.end) / 2;
-    const a = dialFrac(mid, L);
-    const inner = boxPoint(a, -9), outer = boxPoint(a, 3);
-    el("line", { x1: inner[0], y1: inner[1], x2: outer[0], y2: outer[1], stroke: "var(--accent)",
-                 "stroke-width": 3, "stroke-linecap": "round" }, svg);  // fmt: skip
-    const dot = boxPoint(a, 0);
-    el("circle", { cx: dot[0], cy: dot[1], r: 3.2, fill: "var(--accent)" }, svg);
-    const pct = Math.round((100 * mid) / L);
-    svg.setAttribute("aria-label", "Centred at " + (mid / 1e6).toFixed(2) + " Mb, " + pct +
-      "% along " + rep.name + ". Click anywhere on the oval to jump there.");  // fmt: skip
+    const x = xOf(mid);
+    el("path", { d: "M" + (x - 4) + "," + (BAR_TOP - 7) + "L" + (x + 4) + "," + (BAR_TOP - 7) +
+                    "L" + x + "," + (BAR_TOP + 1) + "Z", fill: "var(--accent)",
+                 "pointer-events": "none" }, svg);  // fmt: skip
+    el("line", { x1: x, y1: BAR_TOP, x2: x, y2: BAR_TOP + BAR_TRACK, stroke: "var(--accent)",
+                 "stroke-width": 2, "pointer-events": "none" }, svg);  // fmt: skip
     svg.setAttribute("tabindex", "0");
+    svg.setAttribute("aria-label", "Chromosome map of " + rep.name + ", " + (L / 1e6).toFixed(2) +
+      " Mb. Centred at " + (mid / 1e6).toFixed(2) + " Mb. Click to jump; arrow keys move along it.");  // fmt: skip
 
-    // Where the pointer is, as a coordinate: walk the outline and take the nearest point.
-    const geneAt = function (e) {
+    const posAt = function (e) {
       const b = svg.getBoundingClientRect();
-      const px = ((e.clientX - b.left) / b.width) * DIAL_W;
-      const py = ((e.clientY - b.top) / b.height) * DIAL_H;
-      // Coarse sweep, then refine around the best point: the outline is about 1,000 px long and
-      // a landmark arc only a few px, so a single coarse pass lands on the wrong gene.
-      let bt = 0, bd = Infinity;
-      const scan = function (from, to, steps) {
-        for (let i = 0; i <= steps; i++) {
-          const t = from + ((to - from) * i) / steps;
-          const pt = boxPoint(t, 0);
-          const d = (pt[0] - px) * (pt[0] - px) + (pt[1] - py) * (pt[1] - py);
-          if (d < bd) { bd = d; bt = t; }
-        }
-      };
-      scan(0, 1, 400);
-      const w = 1 / 400;
-      scan(bt - w, bt + w, 40);
-      return ((bt % 1) + 1) % 1 * L;
+      return Math.max(0, Math.min(L, ((e.clientX - b.left) / b.width) * L));
     };
-    /** Landmark cluster under a coordinate, allowing for how short an arc can be on screen. */
-    // Clicking inside a painted arc means that cluster; where arcs overlap, the nearest centre
-    // wins, which is the one whose dot the pointer is actually on.
     const clusterAt = function (want) {
       if (!CLASSES || !CLASSES.clusters) return null;
       let best = null, bd = Infinity;
       CLASSES.clusters.forEach(function (c) {
         if (c.rep !== rep.id) return;
-        const sp = paintedSpan(c, L);
+        const sp = paintedSpan(c, L, W);
         if (want < sp[0] || want > sp[1]) return;
         const d = Math.abs((sp[0] + sp[1]) / 2 - want);
         if (d < bd) { bd = d; best = c; }
@@ -1506,62 +1427,66 @@
       });
       return best;
     };
-    /** Middle gene of a cluster, so clicking a landmark frames the whole thing. */
-    const clusterCenter = function (c) {
-      const a = findRefGene(c.first), b = findRefGene(c.last);
-      if (!a) return null;
-      return { rep: a.rep, idx: b && b.rep === a.rep ? Math.round((a.idx + b.idx) / 2) : a.idx };
-    };
-    const goTo = function (want) {
-      const c = clusterAt(want);
-      const at = c ? clusterCenter(c) : null;
-      if (at) { state.rep = at.rep; state.center = at.idx; } else { state.center = geneNear(want); }
-      render(true);
-    };
     hover(hit, function () {
-      if (dialHover === null) return "";
-      const c = clusterAt(dialHover);
+      if (barHover === null) return "";
+      const c = clusterAt(barHover);
       if (c) {
-        return "<b>" + esc(c.label) + "</b><br>" + c.n + " neighbouring genes, " +
-          esc(c.first) + " to " + esc(c.last) + "<br><span class='dim'>click for its middle</span>";
+        return "<b>" + esc(c.label) + "</b><br>" + c.n + " neighbouring genes, " + esc(c.first) +
+          " to " + esc(c.last) + "<br><span class='dim'>click for its middle</span>";
       }
-      const g = rep.genes[geneNear(dialHover)];
+      const g = rep.genes[geneNear(barHover)];
       return g ? "<b>" + esc(g.id) + "</b>" + (g.name ? " <i>" + esc(g.name) + "</i>" : "") +
         "<br>" + (g.start / 1e6).toFixed(2) + " Mb &middot; click to go there" : "";
     });
-    hit.addEventListener("mousemove", function (e) { dialHover = geneAt(e); });
-    hit.addEventListener("click", function (e) { goTo(geneAt(e)); });
-    svg.addEventListener("keydown", function (e) {
-      const step = e.key === "ArrowRight" ? 40 : e.key === "ArrowLeft" ? -40 : 0;
-      if (!step) return;
-      e.preventDefault();
-      state.center = (state.center + step + rep.genes.length) % rep.genes.length;
+    hit.addEventListener("mousemove", function (e) { barHover = posAt(e); });
+    hit.addEventListener("click", function (e) {
+      const want = posAt(e), c = clusterAt(want);
+      if (c) { goToCluster(c); return; }
+      state.center = geneNear(want);
       render(true);
     });
-    drawDialKey();
+    svg.addEventListener("keydown", function (e) {
+      const step2 = e.key === "ArrowRight" ? 40 : e.key === "ArrowLeft" ? -40 : 0;
+      if (!step2) return;
+      e.preventDefault();
+      state.center = (state.center + step2 + rep.genes.length) % rep.genes.length;
+      render(true);
+    });
+    drawBarKey();
   }
-  let dialHover = null;
 
-  /** The colour key beside the oval, built once. */
-  function drawDialKey() {
+  /** A cluster's span in bases, widened so a short one is still a visible marker. */
+  function paintedSpan(c, L, W) {
+    const lo = Math.min(c.start, c.end), hi = Math.max(c.start, c.end);
+    const mid = (lo + hi) / 2, minBases = (MIN_MARK / Math.max(1, W)) * L;
+    const half = Math.max((hi - lo) / 2, minBases / 2);
+    return [mid - half, mid + half];
+  }
+
+  /** Centre the view on the middle of a landmark cluster. */
+  function goToCluster(c) {
+    const a = findRefGene(c.first), b = findRefGene(c.last);
+    if (!a) return;
+    state.rep = a.rep;
+    state.center = b && b.rep === a.rep ? Math.round((a.idx + b.idx) / 2) : a.idx;
+    render(true);
+  }
+
+  /** The class key, one wrapping row under the bar, built once. */
+  function drawBarKey() {
     const box = document.getElementById("dial-key");
     if (!box || !CLASSES || box.childElementCount) return;
     CLASSES.legend.forEach(function (c) {
-      const row = document.createElement("div");
+      const row = document.createElement("span");
       row.className = "dk-row";
-      row.innerHTML = "<span class='dk-sw' style='background:" + esc(c.color) + "'></span>" +
-        esc(c.label);
+      row.innerHTML = "<span class='dk-sw' style='background:" + esc(c.color) + "'></span>" + esc(c.label);
       box.appendChild(row);
     });
-    const note = document.createElement("div");
-    note.className = "dk-note";
-    note.textContent = CLASSES.min_run + "+ neighbouring genes";
-    box.appendChild(note);
   }
 
-
   function drawKey(svg, top, bottom) {
-    const x = X0 + 30, w = 220, h = 10, y = top + 22;
+    // Sits a row below the navigation arrows, in black the triangle never reaches.
+    const x = X0 + 30, w = 220, h = 10, y = top + 54;
     const cap = el("text", { x: x, y: y - 6, fill: "#fff", "font-size": 11, "font-weight": "bold" }, svg);
     cap.textContent = residMode() ? "Correlation vs typical" : "Pearson r";
     if (residMode()) { const tt = el("title", {}, cap); tt.textContent = "r minus the median r of pairs at the same spacing (genes apart, orientation and, for neighbors, gap)"; }
@@ -1956,7 +1881,23 @@
     const body = document.getElementById("scatter-body");
     document.getElementById("scatter-title").innerHTML = "<b>" + esc(ga.id) + "</b>" + (ga.name ? " <i>" + esc(ga.name) + "</i>" : "") +
       " vs <b>" + esc(gb.id) + "</b>" + (gb.name ? " <i>" + esc(gb.name) + "</i>" : "") +
-      " &nbsp; <span class='dim'>Pearson r = " + (r === null ? "not computed" : r.toFixed(3)) + " across " + esc(set.name) + "</span>";
+      " &nbsp; <span class='" + (missingIn(ga, gb).length ? "no-data-tag" : "dim") + "'>" +
+      (missingIn(ga, gb).length ? "Missing data"
+        : "Pearson r = " + (r === null ? "not computed" : r.toFixed(3)) + " across " + esc(set.name)) +
+      "</span>";
+    // A gene this data set never measured has nothing to plot: say so instead of drawing an
+    // empty pair of axes.
+    const unmeasured = missingIn(ga, gb);
+    if (unmeasured.length) {
+      body.innerHTML = "<p class='no-data-msg'>Missing data</p><p class='no-data-why'>" +
+        esc(missingText(ga, gb)) + ". There is nothing to plot for this pair.</p>" +
+        "<p class='dim'>" + esc(set.source || "") + "</p>";
+      hideTip();
+      dlg.appendChild(tip);
+      if (!dlg.open) dlg.showModal();
+      document.getElementById("scatter-close").focus();
+      return;
+    }
     body.innerHTML = "<p class='dim'>Loading expression values&hellip;</p>";
     hideTip();
     dlg.appendChild(tip); // the dialog sits in the top layer; the tooltip must live inside it
