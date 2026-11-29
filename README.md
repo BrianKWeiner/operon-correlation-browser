@@ -250,6 +250,11 @@ The REMap operon maps are not included, because their supplement carries no reus
 
 This is a rebuild of the Operon Correlation Browser that ran on the Tuberculosis Database (TBDB) from about 2007. The original was assembled from Perl scripts, MATLAB-rendered images and one pre-drawn page per gene, and its source code is lost. This version reproduces the idea and the look, and generalizes it to any prokaryote.
 
+The operon correlation view was first released as part of TBDB, developed at the Broad Institute and Stanford University. Brian Weiner was the original contributor of the Operon Correlation Browser in that release, while at the Broad Institute, and is a co-author of both TBDB papers. I thank the TBDB team. If you use the browser, please also cite TBDB:
+
+- Reddy TB, Riley R, Wymore F, et al. TB database: an integrated platform for tuberculosis research. *Nucleic Acids Res.* 2009;37(Database issue):D499-D508. [doi:10.1093/nar/gkn652](https://doi.org/10.1093/nar/gkn652)
+- Galagan JE, Sisk P, Stolte C, Weiner B, et al. TB database 2010: overview and update. *Tuberculosis (Edinb).* 2010;90(4):225-235. [doi:10.1016/j.tube.2010.03.010](https://doi.org/10.1016/j.tube.2010.03.010)
+
 ## Development
 
 ```bash
