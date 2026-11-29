@@ -1871,14 +1871,20 @@
       const note = document.createElement("p"); note.className = "sub-note";
       note.textContent = "Off by default: they are dense. Turn on a map, then choose which marks to show.";
       sites.appendChild(note);
-      const cols = document.createElement("div"); cols.className = "two"; sites.appendChild(cols);
-      const left = document.createElement("div"), right = document.createElement("div");
-      cols.appendChild(left); cols.appendChild(right);
+      // Three columns: which maps, which marks, and which conditions. The conditions are short
+      // and would otherwise leave the right of this section empty.
+      const cols = document.createElement("div");
+      cols.className = siteConditions.size ? "three" : "two";
+      sites.appendChild(cols);
+      const left = document.createElement("div"), mid = document.createElement("div");
+      cols.appendChild(left); cols.appendChild(mid);
       D.site_sets.forEach(function (s) { toggle(left, s.name, state.sites.has(s.key), setToggle(state.sites, s.key), null, s.url, s.source); });
-      toggle(right, "Start sites", state.starts, function (v) { state.starts = v; }, "start");
-      toggle(right, "Mapped 3' ends", state.ends, function (v) { state.ends = v; }, "end");
-      toggle(right, "Antisense sites", state.antisense, function (v) { state.antisense = v; }, "antisense");
+      toggle(mid, "Start sites", state.starts, function (v) { state.starts = v; }, "start");
+      toggle(mid, "Mapped 3' ends", state.ends, function (v) { state.ends = v; }, "end");
+      toggle(mid, "Antisense sites", state.antisense, function (v) { state.antisense = v; }, "antisense");
       if (siteConditions.size) {
+        const right = document.createElement("div");
+        cols.appendChild(right);
         const ch = document.createElement("div"); ch.className = "sub-h"; ch.textContent = "Conditions"; right.appendChild(ch);
         Array.from(siteConditions).sort().forEach(function (c) { toggle(right, c, state.conds.has(c), setToggle(state.conds, c)); });
       }

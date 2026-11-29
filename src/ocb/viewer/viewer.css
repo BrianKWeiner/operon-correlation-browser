@@ -116,9 +116,12 @@ body {
 #options-body .sub-h { font-size: 10.5px; font-weight: bold; color: var(--ink-3); margin: 5px 0 1px; text-transform: uppercase; letter-spacing: .04em; }
 #options-body .sub-note { font-size: 10.5px; color: var(--ink-3); margin: 0 0 3px; line-height: 1.3; }
 #options-body .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 18px; }
+#options-body .three { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, .8fr);
+  gap: 0 14px; align-items: start; }
+#options-body .three .sub-h { margin-top: 0; }
 #options-body .row-actions { grid-column: 1 / -1; display: flex; gap: 8px; }
 #options-body .row-actions .btn { display: inline-flex; align-items: center; gap: 5px; }
-@media (max-width: 560px) { #options-body, #options-body .two { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { #options-body, #options-body .two, #options-body .three { grid-template-columns: 1fr; } }
 #about-body { font-size: 12px; }
 #about-body h3 { font-size: 12px; margin: 10px 0 2px; color: var(--ink-2); }
 #about-body ul { margin: 2px 0; padding-left: 18px; }
