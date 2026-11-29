@@ -304,17 +304,26 @@ def _read_annotation(cfg: Config, keys: list[str], log=print) -> dict | None:
     """Pfam domains and COGs per protein, from work/{key}.pfam.tsv and work/{key}.cog.tsv.
 
     Bundled as {pfam: {acc: [name, description, clan]}, cog: {id: [name, categories]},
-    cog_categories: {letter: description}, genes: {genome: {gene: [length, cog, domains]}}},
-    where domains are [acc, start, end] in protein coordinates.
+    cog_categories: {letter: description}, genes: {genome: {gene: [length, cog, domains]}},
+    alphafold: {genome: {gene: UniProt accession}}}, where domains are [acc, start, end]
+    in protein coordinates and alphafold lists proteins with an AlphaFold DB prediction.
     """
     import csv
 
     pfam: dict[str, list] = {}
     cog: dict[str, list] = {}
     genes: dict[str, dict] = {}
+    alphafold: dict[str, dict] = {}
     found = False
     for key in keys:
         out = genes.setdefault(key, {})
+        a = cfg.work_dir / f"{key}.alphafold.tsv"
+        if a.exists():
+            found = True
+            with open(a, newline="") as fh:
+                alphafold[key] = {
+                    r["gene"]: r["uniprot"] for r in csv.DictReader(fh, delimiter="\t")
+                }
         p = cfg.work_dir / f"{key}.pfam.tsv"
         if p.exists():
             found = True
@@ -344,8 +353,11 @@ def _read_annotation(cfg: Config, keys: list[str], log=print) -> dict | None:
         with open(cpath, newline="") as fh:
             cats = {r["letter"]: r["description"] for r in csv.DictReader(fh, delimiter="\t")}
     n = sum(len(v) for v in genes.values())
-    log(f"[bundle] annotation: {n} proteins, {len(pfam)} Pfam families, {len(cog)} COGs")
-    return {"pfam": pfam, "cog": cog, "cog_categories": cats, "genes": genes}
+    n_af = sum(len(v) for v in alphafold.values())
+    log(f"[bundle] annotation: {n} proteins, {len(pfam)} Pfam families, {len(cog)} COGs, "
+        f"{n_af} AlphaFold links")  # fmt: skip
+    return {"pfam": pfam, "cog": cog, "cog_categories": cats, "genes": genes,
+            "alphafold": alphafold}  # fmt: skip
 
 
 def _read_orthologs(cfg: Config) -> dict[str, dict[str, str]]:
@@ -373,7 +385,8 @@ def _replicon_dict(r: Replicon) -> dict:
     return {"id": r.id, "name": r.name, "topology": r.topology, "length": r.length, "genes": genes}
 
 
-ANNOTATION_OPTIONS = {"pfam", "cog", "cpus", "data_dir", "cog_evalue", "rpsblast", "force"}
+ANNOTATION_OPTIONS = {"pfam", "cog", "alphafold", "cpus", "data_dir", "cog_evalue", "rpsblast",
+                      "force"}  # fmt: skip
 
 
 def stage_annotate(cfg: Config, log=print) -> None:
@@ -409,6 +422,10 @@ def stage_annotate(cfg: Config, log=print) -> None:
         )
     except domains.AnnotationError as exc:
         raise ConfigError(f"annotate: {exc}") from exc
+    if opts.get("alphafold"):
+        from . import alphafold
+
+        alphafold.annotate(cfg, force=bool(opts.get("force", False)), log=log)
 
 
 def stage_operons(cfg: Config, log=print) -> None:

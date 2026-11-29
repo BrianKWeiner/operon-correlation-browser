@@ -129,9 +129,11 @@ operon_sets:
 # Pfam domains and COG categories for every genome (annotate stage; needs the
 # 'annotate' extra for pyhmmer and BLAST+ rpsblast). Downloads ~0.9 GB once to
 # data/annotation/; outputs are reused while newer than the protein files.
+# alphafold: link proteins to AlphaFold DB predictions via UniProt (small download).
 annotation:
   pfam: true
   cog: true
+  alphafold: true
 
 # Transcription start sites and 3' ends (built by fetch_sites.py; all CC BY).
 # The viewer marks a site as internal when it falls inside a predicted operon.

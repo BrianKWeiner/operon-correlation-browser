@@ -940,7 +940,7 @@
     sets.forEach(function (d) {
       const b = document.createElement("button");
       b.type = "button";
-      b.textContent = d.short_name || d.name;
+      b.innerHTML = "<span class='ds-name'>" + esc(d.short_name || d.name) + "</span>" + datasetIconHtml(d, 16);
       b.title = d.name + (d.samples ? " (" + d.samples.toLocaleString() + " samples)" : "") + (d.source ? "\n" + d.source : "");
       b.setAttribute("aria-pressed", d.key === corrSet.key ? "true" : "false");
       b.addEventListener("click", function () { state.dataset = d.key; renderOptions(); render(); });
@@ -1043,6 +1043,14 @@
     if (/array|chip/.test(t)) return "microarray";
     return "data";
   }
+  // Combined data shows both source icons joined by a plus sign.
+  function datasetIconHtml(d, size) {
+    const kind = datasetIcon(d);
+    const inner = kind === "combined"
+      ? icon("microarray", size) + "<span class='ds-plus' aria-hidden='true'>+</span>" + icon("rnaseq", size)
+      : icon(kind, size);
+    return "<span class='ds-ico'>" + inner + "</span>";
+  }
   function section(parent, title, ic, wide) {
     const f = document.createElement("fieldset");
     f.className = "opt-sec" + (wide ? " wide" : "");
@@ -1102,7 +1110,7 @@
     const sets = D.correlations.datasets;
     if (sets.length > 1) {
       cards(section(body, "Expression data", "data", true), "opt-ds", sets.map(function (d) {
-        return { value: d.key, label: d.short_name || d.name, sub: d.samples ? d.samples.toLocaleString() + " samples" : "", icon: icon(datasetIcon(d), 26) };
+        return { value: d.key, label: d.short_name || d.name, sub: d.samples ? d.samples.toLocaleString() + " samples" : "", icon: datasetIconHtml(d, datasetIcon(d) === "combined" ? 20 : 26) };
       }), (sets.find(function (d) { return d.key === state.dataset; }) || sets.find(function (d) { return d.key === D.correlations.default; }) || sets[0]).key,
       function (v) { state.dataset = v; });
     }
@@ -1599,6 +1607,12 @@
       go.disabled = isCenter;
       go.addEventListener("click", function () { geneDlg.close(); state.center = refIdx; render(true); });
       acts.appendChild(go);
+      const af = alphafoldOf(ref.key, refGene.id);
+      if (af) {
+        const a = document.createElement("span");
+        a.innerHTML = alphafoldLink(af, "AlphaFold structure \u2197", "btn outline af-link");
+        acts.appendChild(a.firstChild);
+      }
       acts.appendChild(document.createTextNode(refGene.start.toLocaleString() + "–" + refGene.end.toLocaleString() +
         ", " + (refGene.strand === "+" ? "forward" : "reverse") + " strand"));
       body.appendChild(acts);
@@ -1607,7 +1621,8 @@
     body.appendChild(architectures(rows));
     const note = document.createElement("p"); note.className = "gene-note";
     note.textContent = ANN
-      ? "Proteins drawn to scale and shifted so the domain shared by most of them lines up. Domains: Pfam families above the gathering threshold; COG: best-matching cluster of orthologous groups. Orthologs as used for the rows below the picture."
+      ? "Proteins drawn to scale and shifted so the domain shared by most of them lines up. Domains: Pfam families above the gathering threshold; COG: best-matching cluster of orthologous groups. Orthologs as used for the rows below the picture." +
+        (ANN.alphafold ? " 3D: AlphaFold DB predicted structure, matched through UniProt (absent when UniProt lists no prediction for that strain's protein)." : "")
       : "No protein-domain annotation in this build; products are as annotated in each genome.";
     body.appendChild(note);
     hideTip();
@@ -1640,6 +1655,15 @@
     box.className = "clues";
     box.innerHTML = "<b>" + esc(g.id) + " is annotated as “" + esc(g.product || "no product") + "”. Clues to its function:</b><ul><li>" + items.join("</li><li>") + "</li></ul>";
     return box;
+  }
+
+  // AlphaFold DB predicted structures, keyed by UniProt accession (linked at build time).
+  function alphafoldOf(genomeKey, id) {
+    return ANN && ANN.alphafold && ANN.alphafold[genomeKey] ? ANN.alphafold[genomeKey][id] || null : null;
+  }
+  function alphafoldLink(acc, text, cls) {
+    return "<a class='" + (cls || "") + "' href='https://alphafold.ebi.ac.uk/entry/" + encodeURIComponent(acc) +
+      "' target='_blank' rel='noopener' title='AlphaFold predicted structure (UniProt " + esc(acc) + ")'>" + text + "</a>";
   }
 
   // Pfam families now live in InterPro; one page per accession.
@@ -1688,7 +1712,9 @@
         return;
       }
       const g = r.gene, a = anns[k];
-      cell("<b>" + esc(g.id) + "</b>" + (g.name && g.name !== g.id ? " " + esc(g.name) : ""), "lt");
+      const af = alphafoldOf(r.key, g.id);
+      cell("<b>" + esc(g.id) + "</b>" + (g.name && g.name !== g.id ? " " + esc(g.name) : "") +
+        (af ? " " + alphafoldLink(af, "3D", "af-badge") : ""), "lt");
       const hypo = !g.product || HYPO.test(g.product);
       cell(esc(g.product || "–"), "pr " + (hypo ? "hypo" : (rows[0].gene && HYPO.test(rows[0].gene.product || "") && !r.ref ? "informative" : "")));
       const cc = a ? cogCats(a[1]) : [];
