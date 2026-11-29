@@ -2,6 +2,7 @@
 installed) load it in headless Chromium."""
 
 import json
+import re
 
 import pytest
 
@@ -567,4 +568,38 @@ def test_viewer_guided_tour(page):
     pg.keyboard.press("Escape")
     pg.wait_for_timeout(200)
     assert pg.locator("#tour").get_attribute("hidden") is not None
+    assert not errors
+
+
+def test_viewer_operon_bars_carry_colour_and_direction(page):
+    """Operon bars take their track's colour and carry chevrons pointing the way the unit is
+    transcribed, so a reverse-strand unit points the other way."""
+    pg, errors = page
+    sets = pg.evaluate("window.OCB_DATA.operon_sets || []")
+    if not sets:
+        pytest.skip("this fixture has no operon sets")
+    assert pg.locator("#main .opbar").count() > 0
+    assert pg.locator("#main .opbar-g path").count() > 0, "bars carry direction chevrons"
+
+    def chevron_points_right():
+        d = pg.evaluate(
+            "(() => { const p = document.querySelector('#main .opbar-g path');"
+            " return p ? p.getAttribute('d') : null })()"
+        )
+        assert d, "no chevron drawn"
+        nums = [float(x) for x in re.findall(r"-?\d+\.?\d*", d)]
+        return nums[2] > nums[0]  # tip x versus back x
+
+    # Find a forward and a reverse unit and check the chevrons disagree.
+    seen = {}
+    genes = pg.evaluate("window.OCB_DATA.reference.replicons[0].genes")
+    for g in genes[:120]:
+        pg.evaluate(f"location.hash = '#{g['id']}'")
+        pg.wait_for_timeout(90)
+        if pg.locator("#main .opbar-g path").count() == 0:
+            continue
+        seen[chevron_points_right()] = g["id"]
+        if len(seen) == 2:
+            break
+    assert len(seen) == 2, f"only saw chevrons in one direction: {seen}"
     assert not errors

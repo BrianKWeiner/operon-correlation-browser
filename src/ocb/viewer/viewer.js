@@ -643,6 +643,24 @@
     t.textContent = letter || "?";
   }
 
+  /** Small chevrons inside an operon bar, pointing the way the unit is transcribed. */
+  function unitChevrons(g, b, x1, x2, ry, view) {
+    const first = b.unit.genes
+      .map(function (id) { const k = view.rep.index.get(id); return k === undefined ? null : view.rep.genes[k]; })
+      .filter(Boolean)[0];  // fmt: skip
+    if (!first) return;
+    const fwd = first.strand === "+";
+    const midY = ry + SUBROW_H / 2, half = SUBROW_H / 2 - 0.6, step = 15;
+    for (let x = x1 + 7; x < x2 - 5; x += step) {
+      const tip = fwd ? x + 2.6 : x - 2.6;
+      el("path", { d: "M" + (fwd ? x - 2.6 : x + 2.6) + "," + (midY - half) +
+                      "L" + tip + "," + midY + "L" + (fwd ? x - 2.6 : x + 2.6) + "," + (midY + half),
+                   fill: "none", stroke: "var(--fig-bg)", "stroke-width": 1.2,
+                   "stroke-opacity": 0.95, "stroke-linecap": "round",
+                   "pointer-events": "none" }, g);  // fmt: skip
+    }
+  }
+
   function drawTrack(svg, tl, y, nearAbove, view) {
     // nearAbove: track sits above the gene row, so sub-row 0 is the lowest (nearest the genes).
     const pinHost = svg.querySelector(":scope > g.pin") || svg;
@@ -665,7 +683,14 @@
       const ry = nearAbove ? y + tl.height - (b.row + 1) * (SUBROW_H + SUBROW_GAP) + SUBROW_GAP : y + b.row * (SUBROW_H + SUBROW_GAP);
       const x1 = b.openLeft ? X0 : tileX(b.lo) + 2;
       const x2 = b.openRight ? X0 + N * PITCH : tileX(b.hi) + TILE_W - 2;
-      const r = el("rect", { x: x1, y: ry, width: x2 - x1, height: SUBROW_H, fill: b.unit.color, class: "opbar" }, svg);
+      // The bar takes its track's colour; neighbouring units alternate in lightness so they
+      // stay apart, and chevrons inside show which way the unit is transcribed.
+      const base = tl.set.color || b.unit.color;
+      const pale = b.unit.color === OPERON_PALETTE[1];
+      const bg = el("g", { class: "opbar-g" }, svg);
+      const r = el("rect", { x: x1, y: ry, width: x2 - x1, height: SUBROW_H, fill: base,
+                             "fill-opacity": pale ? 0.5 : 1, class: "opbar" }, bg);  // fmt: skip
+      unitChevrons(bg, b, x1, x2, ry, view);
       hover(r, function () {
         const names = b.unit.genes.join(", ");
         return "<b>" + esc(tl.set.name) + "</b>: operon " + esc(b.unit.id) +
@@ -1857,13 +1882,24 @@
       { value: "original", label: "Original", sub: "rainbow, as in 2007", icon: rampSwatch("original") },
       { value: "diverging", label: "Color-blind safe", sub: "blue–white–red", icon: rampSwatch("diverging") },
     ], state.ramp, function (v) { state.ramp = v; });
+    // Operon predictions and related genomes share one full-width row: the operon maps take
+    // two columns and the single genome toggle squeezes into a narrow third.
+    let opRow = null;
     if (D.operon_sets.length) {
-      const ops = section(body, "Operon predictions", "operon");
-      D.operon_sets.forEach(function (s) {
-        toggle(ops, s.name + (s.kind === "builtin" ? " (heuristic)" : ""), state.ops.has(s.key), setToggle(state.ops, s.key), null, s.url, s.source);
+      opRow = document.createElement("div");
+      opRow.className = "opt-row";
+      body.appendChild(opRow);
+      const ops = section(opRow, "Operon predictions", "operon");
+      const opCols = document.createElement("div"); opCols.className = "two"; ops.appendChild(opCols);
+      const opA = document.createElement("div"), opB = document.createElement("div");
+      opCols.appendChild(opA); opCols.appendChild(opB);
+      const half = Math.ceil(D.operon_sets.length / 2);
+      D.operon_sets.forEach(function (s, oi) {
+        toggle(oi < half ? opA : opB, s.name + (s.kind === "builtin" ? " (heuristic)" : ""),
+               state.ops.has(s.key), setToggle(state.ops, s.key), null, s.url, s.source);  // fmt: skip
       });
     }
-    const rel = section(body, "Related genomes", "flip");
+    const rel = section(opRow || body, "Related genomes", "flip");
     toggle(rel, "Flip rows to match the reference's direction", state.flip, function (v) { state.flip = v; }, null, null,
       "Reverse a comparison row when its region lies on the opposite strand");
     if (D.site_sets.length) {

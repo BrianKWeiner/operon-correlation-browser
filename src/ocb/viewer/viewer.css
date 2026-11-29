@@ -453,3 +453,7 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
 #tour-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .tour-spacer { flex: 1; }
 @media (prefers-reduced-motion: reduce) { #tour-spot, #tour-card { transition: none; } }
+/* Operon predictions (two columns) beside a narrow related-genomes column */
+#options-body .opt-row { grid-column: 1 / -1; display: grid;
+  grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); gap: 0 12px; align-items: start; }
+@media (max-width: 560px) { #options-body .opt-row { grid-template-columns: 1fr; } }
