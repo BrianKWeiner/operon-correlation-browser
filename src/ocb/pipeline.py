@@ -777,6 +777,35 @@ def _read_regulators(
         log(f"[bundle] predicted binding sites: {len(sites)} "
             f"({n_conf} also seen in the binding experiment)")  # fmt: skip
 
+    # Functional enrichment of each regulator's bound set, already corrected and filtered.
+    enr = r.get("enrichment")
+    if enr:
+        epath = base / str(enr)
+        if not epath.exists():
+            raise ConfigError(f"{cfg.path}: regulators.enrichment not found: {epath}")
+        n_e = 0
+        with open(epath, newline="") as fh:
+            for row in csv.DictReader(
+                (ln for ln in fh if not ln.startswith("#")), delimiter="\t"
+            ):
+                tf = (row.get("regulator") or "").strip()
+                if tf not in tfs:
+                    continue
+                tfs[tf].setdefault("enrichment", []).append({
+                    "ont": (row.get("ontology") or "").strip(),
+                    "method": (row.get("method") or "").strip(),
+                    "label": (row.get("label") or "").strip(),
+                    "n_hit": _as_int(row.get("n_hit")),
+                    "n_set": _as_int(row.get("n_set")),
+                    "stat": _as_float(row.get("stat")),
+                    "q": _as_float(row.get("q")),
+                })  # fmt: skip
+                n_e += 1
+        for rec in tfs.values():
+            if rec.get("enrichment"):
+                rec["enrichment"].sort(key=lambda e: (e["q"] if e["q"] is not None else 1))
+        log(f"[bundle] enrichment: {n_e} significant results")
+
     # Correlation of each regulator with each of its targets, per expression data set.
     import numpy as np
 

@@ -1,0 +1,19 @@
+{'COG': 23, 'KEGG': 120}
+80 regulators
+  20/80
+  40/80
+  60/80
+  80/80
+
+wrote 112 significant results of 2171 tested
+method    ontology
+GSEA-pwm  COG          5
+GSEA-vpm  COG          2
+ORA       COG         45
+          KEGG        60
+
+regulators with at least one hit, per method:
+method
+GSEA-pwm     4
+GSEA-vpm     2
+ORA         46

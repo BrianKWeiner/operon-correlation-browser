@@ -2150,6 +2150,38 @@
     box.innerHTML = html;
     if (m && m.pwm) box.insertBefore(logoSvg(m.pwm), box.querySelector(".reg-meta") || null);
 
+    // Functional enrichment of the bound set, already corrected at build time.
+    const enr = rec.enrichment || [];
+    if (enr.length) {
+      const eh = document.createElement("div"); eh.className = "reg-h";
+      eh.textContent = "Functions over-represented among the bound genes";
+      box.appendChild(eh);
+      const et = document.createElement("table"); et.className = "reg-table enr-table";
+      et.innerHTML = "<thead><tr><th>Category</th><th>Source</th><th class='num'>Genes</th>" +
+        "<th class='num'>Fold</th><th class='num'>q</th><th>Test</th></tr></thead>";
+      const eb = document.createElement("tbody");
+      enr.forEach(function (e) {
+        const gsea = e.method.indexOf("GSEA") === 0;
+        const tr = document.createElement("tr");
+        tr.innerHTML = "<td>" + esc(e.label) + "</td>" +
+          "<td class='dim'>" + esc(e.ont) + "</td>" +
+          "<td class='num'>" + (gsea ? e.n_set : e.n_hit + " / " + e.n_set) + "</td>" +
+          "<td class='num'>" + (e.stat === null ? "" : (gsea ? e.stat.toFixed(2) : e.stat.toFixed(1) + "×")) + "</td>" +
+          "<td class='num'>" + (e.q === null ? "" : (e.q < 0.001 ? e.q.toExponential(0) : e.q.toFixed(3))) + "</td>" +
+          "<td class='dim'>" + esc(e.method) + "</td>";
+        eb.appendChild(tr);
+      });
+      et.appendChild(eb);
+      const ew = document.createElement("div"); ew.className = "reg-scroll enr-scroll";
+      ew.appendChild(et);
+      box.appendChild(ew);
+      if (REG.enrichment_note) {
+        const en = document.createElement("p"); en.className = "dim reg-meta";
+        en.textContent = REG.enrichment_note;
+        box.appendChild(en);
+      }
+    }
+
     const ts = rec.targets || [];
     const counts = { IND: 0, REP: 0, no: 0, NA: 0 };
     ts.forEach(function (t) { counts[t.e] = (counts[t.e] || 0) + 1; });

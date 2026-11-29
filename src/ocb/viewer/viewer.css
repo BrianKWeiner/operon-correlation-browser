@@ -305,3 +305,5 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
 .tfsite:focus { outline: none; }
 .tfsite:focus path { stroke: #000; stroke-width: 2; }
 .tfsite:hover path { stroke: #000; stroke-width: 1.6; }
+.enr-scroll { max-height: 230px; }
+.enr-table td:first-child { max-width: 320px; }
