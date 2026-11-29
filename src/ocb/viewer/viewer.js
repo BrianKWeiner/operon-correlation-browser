@@ -260,6 +260,144 @@
   }
   function hexToRgb(h) { return [1, 3, 5].map(function (i) { return parseInt(h.substr(i, 2), 16); }); }
   function isDark(hex) { const c = hexToRgb(hex); return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] < 110; }
+  // ---- Guided tour ----------------------------------------------------------------
+  // Each step points at something on the page and may move the view first. The tightly
+  // co-expressed operons it visits are computed at build time, not hard-coded here.
+  const TOUR_SPOTS = D.tour || [];
+  let tourAt = -1;
+
+  function tourSteps() {
+    const steps = [
+      { el: "#main", title: "The triangle",
+        html: "Every diamond is the correlation between two genes across thousands of public "
+          + "samples. The bottom row compares next-door neighbours; higher rows compare genes "
+          + "further apart. <b>Red means they rise and fall together.</b>" },
+      { el: "#genome-bar", title: "Where you are",
+        html: "This bar is the whole chromosome. The red caret marks the genes on screen, and "
+          + "the coloured marks are groups of neighbouring genes of one kind. Click a mark to "
+          + "jump to it, or anywhere else to go to the nearest gene." },
+      { el: "#nav", title: "Moving about",
+        html: "Step along the chromosome, or type a gene name, an Rv number or a product "
+          + "(\"ATP synthase\") in the search box. Clicking any gene centres on it." },
+      { el: "#ds-switch", title: "Which data",
+        html: "The same genes, measured three ways: RNA-seq, microarrays, or both pooled. "
+          + "Switching here redraws every diamond, so you can see which results survive a "
+          + "change of technology." },
+    ];
+    TOUR_SPOTS.slice(0, 3).forEach(function (h, i) {
+      steps.push({
+        el: "#main", title: i === 0 ? "A real operon" : "Another one",
+        go: h.middle,
+        html: "<b>" + esc(h.first) + " to " + esc(h.last) + "</b>, " + h.n + " genes"
+          + (h.names ? " (" + esc(h.names) + ")" : "") + ". Mean correlation between neighbours "
+          + "<b>r = " + h.mean_r.toFixed(2) + "</b>, which is why the bottom row here is solid "
+          + "red. " + esc(h.set) + " calls these one unit.",
+      });
+    });
+    steps.push({ el: "#options-btn", title: "Everything else",
+      html: "Display options add the extras: predicted binding sites, junction features, "
+        + "promoter maps, and a colour mode that shows how far each pair sits from the typical "
+        + "correlation at that spacing. All off by default." });
+    steps.push({ el: null, title: "That's the tour",
+      html: "Click a diamond for the samples behind it, or click the centred gene for its "
+        + "protein domains, its orthologs and, if it is a regulator, what it binds." });
+    return steps;
+  }
+
+  function tourShow(i) {
+    const steps = tourSteps();
+    if (i < 0 || i >= steps.length) { tourEnd(); return; }
+    tourAt = i;
+    const st = steps[i];
+    const wrap = document.getElementById("tour");
+    wrap.hidden = false;
+    if (st.go) {
+      const hit = findRefGene(st.go);
+      if (hit) { state.rep = hit.rep; state.center = hit.idx; render(true); }
+    }
+    document.getElementById("tour-step").textContent = "Step " + (i + 1) + " of " + steps.length;
+    document.getElementById("tour-title").textContent = st.title;
+    document.getElementById("tour-text").innerHTML = st.html;
+    document.getElementById("tour-back").disabled = i === 0;
+    document.getElementById("tour-next").textContent = i === steps.length - 1 ? "Done" : "Next";
+    const spot = document.getElementById("tour-spot"), card = document.getElementById("tour-card");
+    const target = st.el ? document.querySelector(st.el) : null;
+    if (target) {
+      const b = target.getBoundingClientRect();
+      const pad = 6;
+      const h = Math.min(b.height, window.innerHeight * 0.52);
+      spot.style.display = "block";
+      spot.style.left = (b.left - pad) + "px";
+      spot.style.top = (b.top - pad) + "px";
+      spot.style.width = (b.width + 2 * pad) + "px";
+      spot.style.height = (h + 2 * pad) + "px";
+      const below = b.top + h + 18;
+      const fits = below + 190 < window.innerHeight;
+      card.style.top = (fits ? below : Math.max(12, b.top - 200)) + "px";
+      card.style.left = Math.max(12, Math.min(window.innerWidth - 400,
+        b.left + b.width / 2 - 190)) + "px";
+    } else {
+      spot.style.display = "none";
+      card.style.top = "50%";
+      card.style.left = "50%";
+      card.style.transform = "translate(-50%, -50%)";
+    }
+    if (target) card.style.transform = "none";
+    document.getElementById("tour-next").focus();
+  }
+
+  function tourEnd() {
+    tourAt = -1;
+    const wrap = document.getElementById("tour");
+    if (wrap) wrap.hidden = true;
+    const b = document.getElementById("tour-btn");
+    if (b) b.focus();
+  }
+
+  (function initTour() {
+    const btn = document.getElementById("tour-btn");
+    if (!btn) return;
+    btn.addEventListener("click", function () { tourShow(0); });
+    document.getElementById("tour-next").addEventListener("click", function () { tourShow(tourAt + 1); });
+    document.getElementById("tour-back").addEventListener("click", function () { tourShow(tourAt - 1); });
+    document.getElementById("tour-end").addEventListener("click", tourEnd);
+    document.addEventListener("keydown", function (e) {
+      if (tourAt < 0) return;
+      if (e.key === "Escape") { e.preventDefault(); tourEnd(); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); tourShow(tourAt + 1); }
+      else if (e.key === "ArrowLeft" && tourAt > 0) { e.preventDefault(); tourShow(tourAt - 1); }
+    });
+    window.addEventListener("resize", function () { if (tourAt >= 0) tourShow(tourAt); });
+  })();
+
+  // ---- Light and dark -------------------------------------------------------------
+  function applyTheme(mode) {
+    document.documentElement.setAttribute("data-theme", mode);
+    const b = document.getElementById("theme-btn");
+    if (b) {
+      b.setAttribute("aria-pressed", mode === "dark" ? "true" : "false");
+      b.title = mode === "dark" ? "Switch to light" : "Switch to dark";
+    }
+    try { localStorage.setItem("ocb-theme", mode); } catch (e) { /* private window */ }
+  }
+  (function initTheme() {
+    let mode = null;
+    try { mode = localStorage.getItem("ocb-theme"); } catch (e) { /* private window */ }
+    if (!mode) {
+      mode = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
+        ? "dark" : "light";
+    }
+    applyTheme(mode);
+    const b = document.getElementById("theme-btn");
+    if (b) {
+      b.addEventListener("click", function () {
+        const now = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        applyTheme(now);
+        render();
+      });
+    }
+  })();
+
   function residMode() { return state.color === "resid" && !!corrSet.key; }
   /** Genes this data set never measured, so every diamond touching them is blank. */
   function noDataSet() {
@@ -501,18 +639,52 @@
     return { set: set, bars: bars, rows: rows, height: rows * (SUBROW_H + SUBROW_GAP) };
   }
 
+  /** A small mark standing in for an operon track's name, in an 18 x 10 box at (x, cy). */
+  function trackGlyph(g, kind, x, cy) {
+    const C = "var(--ink-2)", A = "var(--accent)";
+    const path = function (d, stroke, w) {
+      el("path", { d: d, fill: "none", stroke: stroke, "stroke-width": w || 1.6,
+                   "stroke-linecap": "round", "stroke-linejoin": "round" }, g);  // fmt: skip
+    };
+    if (kind === "stationary") {
+      path("M" + x + "," + (cy + 4) + "C" + (x + 6) + "," + (cy + 4) + " " + (x + 8) + "," +
+           (cy - 3.5) + " " + (x + 18) + "," + (cy - 3.5), A, 1.8);
+    } else if (kind === "exponential") {
+      path("M" + x + "," + (cy + 4) + "C" + (x + 11) + "," + (cy + 4) + " " + (x + 14) + "," +
+           (cy + 2.5) + " " + (x + 18) + "," + (cy - 4), A, 1.8);
+    } else if (kind === "reads") {
+      [0, 3.2, 6.4].forEach(function (dy, i) {
+        el("rect", { x: x + (i === 1 ? 4 : 0), y: cy - 4 + dy, width: i === 1 ? 14 : 11,
+                     height: 2, rx: 1, fill: C }, g);  // fmt: skip
+      });
+    } else if (kind === "array") {
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+          el("circle", { cx: x + 2.5 + c * 6.5, cy: cy - 3.4 + r * 3.4, r: 1.25, fill: C }, g);
+        }
+      }
+    } else {
+      el("rect", { x: x, y: cy - 2.5, width: 18, height: 5, rx: 2, fill: C }, g);
+    }
+  }
+
   function drawTrack(svg, tl, y, nearAbove, view) {
     // nearAbove: track sits above the gene row, so sub-row 0 is the lowest (nearest the genes).
     const pinHost = svg.querySelector(":scope > g.pin") || svg;
     const host = tl.set.url ? el("a", { href: tl.set.url, target: "_blank", rel: "noopener", class: "tracklink" }, pinHost) : pinHost;
-    const lbl = el("text", { x: X0 - 6, y: y + tl.height / 2 + 3, "text-anchor": "end", class: "tracklabel" }, host);
-    lbl.textContent = tl.set.name;
-    // Squeeze a label that is wider than the left margin rather than clip it.
-    try { if (lbl.getComputedTextLength() > X0 - 8) { lbl.setAttribute("textLength", X0 - 8); lbl.setAttribute("lengthAdjust", "spacingAndGlyphs"); } } catch (e) { /* not rendered yet */ }
-    if (tl.set.url) {
-      const t = el("title", {}, lbl);
-      t.textContent = (tl.set.source || tl.set.name) + "\nOpen the publication (" + tl.set.url + ")";
-    }
+    // The left margin is narrow and these names are long, so each track is a small glyph.
+    // Hovering gives the name and source; the glyph still links to the publication.
+    const cy = y + tl.height / 2;
+    const g = el("g", { class: "trackicon", role: "img", tabindex: tl.set.url ? "0" : "-1" }, host);
+    trackGlyph(g, tl.set.icon || "operon", X0 - 28, cy);
+    const hh = Math.max(8, Math.min(16, tl.height));
+    el("rect", { x: X0 - 32, y: cy - hh / 2, width: 28, height: hh, fill: "transparent" }, g);
+    g.setAttribute("aria-label", tl.set.name + (tl.set.url ? ", opens the publication" : ""));
+    hover(g, function () {
+      return "<b>" + esc(tl.set.name) + "</b>" +
+        (tl.set.source ? "<br>" + esc(tl.set.source) : "") +
+        (tl.set.url ? "<br><span class='dim'>click to open the publication</span>" : "");
+    });
     tl.bars.forEach(function (b) {
       const ry = nearAbove ? y + tl.height - (b.row + 1) * (SUBROW_H + SUBROW_GAP) + SUBROW_GAP : y + b.row * (SUBROW_H + SUBROW_GAP);
       const x1 = b.openLeft ? X0 : tileX(b.lo) + 2;
@@ -1012,8 +1184,7 @@
       "<i>" + esc(shortOrganism(ref.display_name)) + "</i>" +
       (L0 ? " <span class='dim'>&middot; " + (L0 / 1e6).toFixed(2) + " Mb</span>" : "") +
       (ref.replicons.length > 1 && rep.name ? " <span class='dim'>&middot; " + esc(rep.name) + "</span>" : "");
-    document.getElementById("center-status").innerHTML =
-      " <span class='dim'>&middot; centered on</span> <b>" + esc(center.id) + "</b>" +
+    document.getElementById("center-status").innerHTML = "<b>" + esc(center.id) + "</b>" +
       (center.name ? " <i>" + esc(center.name) + "</i>" : "");
     drawGenomeBar(rep, center);
     const linear = rep.topology === "linear";
@@ -1054,7 +1225,8 @@
     const pin = el("g", { class: "pin", transform: "translate(" + vx + ",0)" }, svg); // stays put while sliding
 
     // Correlation triangle on a black ground, clipped at the self-correlation diamonds' centers.
-    el("rect", { x: X0, y: triTop - 4, width: N * PITCH, height: selfY - triTop + 4, fill: "#000" }, svg);
+    el("rect", { x: X0, y: triTop - 4, width: N * PITCH, height: selfY - triTop + 4,
+                 fill: "var(--fig-bg)" }, svg);  // fmt: skip
     // Clip to the triangle's outline, which is exact: the edge diamonds' outer corners lie on it.
     const clip = el("clipPath", { id: "tri-clip" }, svg.querySelector("defs"));
     el("polygon", { points: X0 + "," + selfY + " " + (X0 + NV * PITCH) + "," + selfY + " " + (X0 + NV * PITCH / 2) + "," + triTop,
@@ -1352,24 +1524,24 @@
 
     // Background catches every click; drawn first so markers and caret sit above it.
     const hit = el("rect", { x: 0, y: 0, width: W, height: BAR_H, fill: "transparent" }, svg);
-    el("rect", { x: 0, y: BAR_TOP, width: W, height: BAR_TRACK, rx: 2, fill: "#f2f4f6",
-                 stroke: "#c3c8ce", "stroke-width": 1, "pointer-events": "none" }, svg);  // fmt: skip
+    el("rect", { x: 0, y: BAR_TOP, width: W, height: BAR_TRACK, rx: 2, fill: "var(--track)",
+                 stroke: "var(--fig-line)", "stroke-width": 1, "pointer-events": "none" }, svg);  // fmt: skip
 
     // Megabase scale: a map has coordinates, a progress bar does not.
     const step = L > 6e6 ? 1e6 : L > 2e6 ? 5e5 : 2e5;
     for (let pos = step; pos < L; pos += step) {
       const x = xOf(pos);
       el("line", { x1: x, y1: BAR_TOP + BAR_TRACK, x2: x, y2: BAR_TOP + BAR_TRACK + 3,
-                   stroke: "#c3c8ce", "pointer-events": "none" }, svg);  // fmt: skip
+                   stroke: "var(--fig-line)", "pointer-events": "none" }, svg);  // fmt: skip
       const t = el("text", { x: x, y: BAR_H - 1, "text-anchor": "middle", "font-size": 8,
-                             fill: "#9aa0a6", "pointer-events": "none" }, svg);  // fmt: skip
+                             fill: "var(--ink-3)", "pointer-events": "none" }, svg);  // fmt: skip
       t.textContent = (pos / 1e6).toFixed(step < 1e6 ? 1 : 0);
     }
     // The origin is marked at both ends, so the wrap of a circular replicon is stated.
     if (rep.topology !== "linear") {
       ["0", "0"].forEach(function (lab, k) {
         const t = el("text", { x: k ? W - 1 : 1, y: BAR_H - 1, "text-anchor": k ? "end" : "start",
-                               "font-size": 8, fill: "#9aa0a6", "pointer-events": "none" }, svg);  // fmt: skip
+                               "font-size": 8, fill: "var(--ink-3)", "pointer-events": "none" }, svg);  // fmt: skip
         t.textContent = lab;
       });
     }
@@ -1486,12 +1658,12 @@
 
   function drawKey(svg, top, bottom) {
     // Sits a row below the navigation arrows, in black the triangle never reaches.
-    const x = X0 + 30, w = 220, h = 10, y = top + 54;
-    const cap = el("text", { x: x, y: y - 6, fill: "#fff", "font-size": 11, "font-weight": "bold" }, svg);
+    const x = X0 + 30, w = 220, h = 10, y = top + 84;
+    const cap = el("text", { x: x, y: y - 6, fill: "var(--fig-ink)", "font-size": 11, "font-weight": "bold" }, svg);
     cap.textContent = residMode() ? "Correlation vs typical" : "Pearson r";
     if (residMode()) { const tt = el("title", {}, cap); tt.textContent = "r minus the median r of pairs at the same spacing (genes apart, orientation and, for neighbors, gap)"; }
     const n = corrSet.samples ? ", " + corrSet.samples.toLocaleString() + " samples" : "";
-    const sub = el("tspan", { fill: "#bbb", "font-weight": "normal", "font-size": 10 }, cap);
+    const sub = el("tspan", { fill: "var(--fig-ink-2)", "font-weight": "normal", "font-size": 10 }, cap);
     sub.textContent = "  " + (corrSet.name || "") + n;
     const dom = rampDomain(), steps = 88;
     for (let s = 0; s < steps; s++) {
@@ -1506,18 +1678,18 @@
       ? [[dom[0], "lower"], [0, "typical"], [dom[1], "higher"]]
       : [[dom[0], (dom[0] > -1 ? "≤ " : "") + String(dom[0]).replace("-", "−")], [0, "0"], [0.5, "0.5"], [dom[1], String(dom[1])]];
     labels.forEach(function (l) {
-      const t = el("text", { x: xr(l[0]), y: y + h + 14, "text-anchor": "middle", "font-size": 10, fill: "#fff" }, svg);
+      const t = el("text", { x: xr(l[0]), y: y + h + 14, "text-anchor": "middle", "font-size": 10, fill: "var(--fig-ink)" }, svg);
       t.textContent = l[1];
     });
     // r = 0 notch: no relationship.
-    el("rect", { x: xr(0) - 1.5, y: y - 3, width: 3, height: h + 6, fill: "#fff", stroke: "#000", "stroke-width": 0.8 }, svg);
+    el("rect", { x: xr(0) - 1.5, y: y - 3, width: 3, height: h + 6, fill: "var(--fig-bg)", stroke: "var(--fig-ink)", "stroke-width": 0.8 }, svg);
     el("rect", { x: x, y: y + h + 22, width: 16, height: 10, fill: "url(#nodata)" }, svg);
-    const nd = el("text", { x: x + 22, y: y + h + 31, "font-size": 10, fill: "#fff" }, svg);
+    const nd = el("text", { x: x + 22, y: y + h + 31, "font-size": 10, fill: "var(--fig-ink)" }, svg);
     nd.textContent = "not measured";
     if (state.simMark && similar.size) {
       el("rect", { x: x + 120, y: y + h + 22, width: 16, height: 10, fill: "#8a8a8a" }, svg);
       el("rect", { x: x + 120, y: y + h + 22, width: 16, height: 10, fill: "url(#similar)" }, svg);
-      const sm = el("text", { x: x + 142, y: y + h + 31, "font-size": 10, fill: "#fff" }, svg);
+      const sm = el("text", { x: x + 142, y: y + h + 31, "font-size": 10, fill: "var(--fig-ink)" }, svg);
       sm.textContent = "similar sequence: r may be technical";
     }
 
@@ -1716,8 +1888,22 @@
         Array.from(siteConditions).sort().forEach(function (c) { toggle(right, c, state.conds.has(c), setToggle(state.conds, c)); });
       }
     }
+    // Junctions sit next to the mapped sites above them: both describe what happens
+    // between neighbouring genes. Predictions come last, after the measurements.
     if (jxFeatures.length) {
-      if (REG && REG.sites && REG.sites.length) {
+      const jx = section(body, "Junction features (strip between genes)", "junction", true);
+      const note = document.createElement("p"); note.className = "sub-note";
+      note.textContent = "A summary of each junction between neighbors on the same strand, drawn in a band under the genes. Hover a checkbox for its definition and source.";
+      jx.appendChild(note);
+      const cols = document.createElement("div"); cols.className = "two"; jx.appendChild(cols);
+      const left = document.createElement("div"), right = document.createElement("div");
+      cols.appendChild(left); cols.appendChild(right);
+      const JX_TOG = { start: ["TSS before the next gene (solid head = leaderless)", "jstart"], antisense: ["Antisense TSS in the gap", "jantisense"],
+        terminator: ["Hairpin prediction (ViennaRNA)", "jterm"], readthrough: ["SEnd-seq readthrough (share of transcripts continuing)", "jrt"] };
+      jxFeatures.forEach(function (f, n) { toggle(n < 2 ? left : right, JX_TOG[f][0], state.jx.has(f), setToggle(state.jx, f), JX_TOG[f][1], null, JX.sources[f] || ""); });
+    }
+    if (REG && REG.sites && REG.sites.length) {
+      {
         const tf = section(body, "Predicted binding sites", "tfsite", true);
         const n = document.createElement("p"); n.className = "sub-note";
         n.textContent = REG.sites_note || "";
@@ -1735,16 +1921,6 @@
                + "for a random promoter. On, every regulator with a matrix is drawn, which is "
                + "mostly noise.");  // fmt: skip
       }
-      const jx = section(body, "Junction features (strip between genes)", "junction", true);
-      const note = document.createElement("p"); note.className = "sub-note";
-      note.textContent = "A summary of each junction between neighbors on the same strand, drawn in a band under the genes. Hover a checkbox for its definition and source.";
-      jx.appendChild(note);
-      const cols = document.createElement("div"); cols.className = "two"; jx.appendChild(cols);
-      const left = document.createElement("div"), right = document.createElement("div");
-      cols.appendChild(left); cols.appendChild(right);
-      const JX_TOG = { start: ["TSS before the next gene (solid head = leaderless)", "jstart"], antisense: ["Antisense TSS in the gap", "jantisense"],
-        terminator: ["Hairpin prediction (ViennaRNA)", "jterm"], readthrough: ["SEnd-seq readthrough (share of transcripts continuing)", "jrt"] };
-      jxFeatures.forEach(function (f, n) { toggle(n < 2 ? left : right, JX_TOG[f][0], state.jx.has(f), setToggle(state.jx, f), JX_TOG[f][1], null, JX.sources[f] || ""); });
     }
     const sc = section(body, "Scatter plots", "stars", true);
     toggle(sc, "Test whether a condition class differs from the rest (exploratory)", state.ctest, function (v) { state.ctest = v; }, "stars", null,

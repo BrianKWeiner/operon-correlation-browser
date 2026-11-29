@@ -28,6 +28,9 @@
         <div id="about" class="popover wide" hidden><div id="about-body"></div></div>
       </div>
       <button type="button" class="btn outline" id="copy-link" title="Copy a link to this exact view">Copy link</button>
+      <button type="button" class="btn outline" id="tour-btn" title="A short guided tour of the browser">Tour</button>
+      <button type="button" class="btn outline icon-btn" id="theme-btn" aria-pressed="false"
+              title="Switch between light and dark" aria-label="Switch between light and dark"></button>
     </div>
   </header>
   <p id="explain">
@@ -41,9 +44,28 @@
   <p id="search-msg" role="status" aria-live="polite"></p>
 
   <div id="genome-bar-wrap">
-    <div id="organism-line"><span id="organism-name"></span><span id="center-status" role="status"></span></div>
+    <div id="organism-line">
+      <div id="organism-name"></div>
+      <div id="center-lead">Centered on</div>
+      <div id="center-status" role="status"></div>
+    </div>
     <svg id="genome-bar" role="img" aria-label="The whole chromosome; click to jump there"></svg>
     <div id="dial-key" aria-label="Gene class colours"></div>
+  </div>
+
+  <div id="tour" hidden aria-live="polite">
+    <div id="tour-spot" aria-hidden="true"></div>
+    <div id="tour-card" role="dialog" aria-modal="false" aria-labelledby="tour-title">
+      <div id="tour-step" class="dim"></div>
+      <h3 id="tour-title"></h3>
+      <div id="tour-text"></div>
+      <div id="tour-actions">
+        <button type="button" class="btn outline" id="tour-end">End tour</button>
+        <span class="tour-spacer"></span>
+        <button type="button" class="btn outline" id="tour-back">Back</button>
+        <button type="button" class="btn" id="tour-next">Next</button>
+      </div>
+    </div>
   </div>
 
   <div id="figure">

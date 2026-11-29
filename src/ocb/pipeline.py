@@ -670,7 +670,8 @@ def stage_operons(cfg: Config, log=print) -> None:
         )
         out.append({
             "key": key, "name": str(s.get("name", key)), "kind": "supplied",
-            "source": str(s.get("source", "")), "units": list(units.values()),
+            "source": str(s.get("source", "")), "icon": str(s.get("icon", "")),
+            "units": list(units.values()),
             "url": str(s["url"]) if s.get("url") else
                    (f"https://pubmed.ncbi.nlm.nih.gov/{s['pmid']}/" if s.get("pmid") else None),
         })  # fmt: skip
@@ -945,6 +946,82 @@ def _genes_without_data(cfg: Config, d: dict) -> list[str]:
     return [g for g, e in zip(genes, empty, strict=True) if e]
 
 
+def _tour_highlights(
+    ref: list[Replicon], ops: list[dict], corr: list[dict], log=print, n: int = 6
+) -> list[dict]:
+    """The most tightly co-expressed operons, for the guided tour to visit.
+
+    Picked from the published operon maps rather than invented: a unit qualifies if its genes are
+    consecutive on the chromosome and every adjacent pair in it has a correlation, and units are
+    ranked by the mean of those correlations.
+    """
+    if not corr or not ops:
+        return []
+    d = corr[0]
+    out = []
+    for rep in ref:
+        ids = [g.id for g in rep.genes]
+        pos = {g: i for i, g in enumerate(ids)}
+        names = {g.id: (g.name or "") for g in rep.genes}
+        band = (d.get("bands") or {}).get(rep.id)
+        if not band:
+            continue
+        for st in ops:
+            for u in st.get("units", []):
+                genes = [g for g in u.get("genes", []) if g in pos]
+                if len(genes) < 4:
+                    continue
+                idx = sorted(pos[g] for g in genes)
+                if idx[-1] - idx[0] != len(idx) - 1:
+                    continue
+                rs = []
+                for i in range(idx[0], idx[-1]):
+                    row = band[i] if i < len(band) else None
+                    v = row[0] if row else None
+                    if v is None:
+                        rs = []
+                        break
+                    rs.append(v)
+                if not rs:
+                    continue
+                span = [ids[i] for i in range(idx[0], idx[-1] + 1)]
+                label = " ".join(x for x in (names[g] for g in span) if x)[:60]
+                out.append(
+                    {
+                        "rep": rep.id,
+                        "first": ids[idx[0]],
+                        "last": ids[idx[-1]],
+                        "middle": ids[(idx[0] + idx[-1]) // 2],
+                        "n": len(idx),
+                        "mean_r": round(sum(rs) / len(rs), 3),
+                        "set": st.get("name", ""),
+                        "names": label,
+                    }
+                )
+    out.sort(key=lambda x: -x["mean_r"])
+    # ATP synthase is present and tightly co-expressed in essentially every bacterium, so if a
+    # unit of it qualifies it leads the tour, whatever organism this build is for.
+    picked, seen = [], set()
+    anchor = next(
+        (h for h in out if sum(w.lower().startswith("atp") for w in h["names"].split()) >= 3),
+        None,
+    )
+    if anchor:
+        picked.append(anchor)
+        seen.add(anchor["first"][:5])
+    for h in out:
+        if h["first"][:5] in seen:
+            continue
+        seen.add(h["first"][:5])
+        picked.append(h)
+        if len(picked) >= n:
+            break
+    if picked:
+        best = max(h["mean_r"] for h in picked)
+        log(f"[bundle] tour: {len(picked)} tightly co-expressed operons, best mean r {best}")
+    return picked
+
+
 def stage_bundle(cfg: Config, log=print, public: bool = False) -> Path:
     ref = read_tables(cfg.work_dir, cfg.reference.key)
     comps = [(c, read_tables(cfg.work_dir, c.key)) for c in cfg.comparisons]
@@ -1033,6 +1110,7 @@ def stage_bundle(cfg: Config, log=print, public: bool = False) -> Path:
         "gene_tables": _read_gene_tables(cfg, ref, log, public),
         "regulators": _read_regulators(cfg, ref, corr, log, public),
         "gene_classes": _gene_classes(cfg, ref, log),
+        "tour": _tour_highlights(ref, ops, corr, log),
     }
     if cfg.gene_pages:
         summary.append("Per-gene pages: one redirect page per reference gene, GENE.html")

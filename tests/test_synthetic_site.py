@@ -297,9 +297,9 @@ def test_viewer_track_order_and_junction_keyboard(page):
         pg.evaluate(f"location.hash = '#SYN0068&tracks={mode}'")
         pg.wait_for_timeout(120)
         labels = pg.evaluate(
-            "Array.from(document.querySelectorAll('#main .tracklabel'))"
-            ".filter(t => t.textContent !== 'intergenic')"
-            ".map(t => [t.getBoundingClientRect().top, t.textContent])"
+            "Array.from(document.querySelectorAll('#main .trackicon'))"
+            ".map(t => [t.getBoundingClientRect().top,"
+            " t.getAttribute('aria-label').replace(/, opens the publication$/, '')])"
             ".sort((a, b) => a[0] - b[0]).map(x => x[1])"
         )
         assert labels == names, mode
@@ -437,12 +437,25 @@ def test_viewer_header_and_genome_bar(page):
     bar, the bar carries landmark markers and jumps on click, and the navigation arrows live in
     the figure rather than above it."""
     pg, errors = page
-    assert pg.evaluate("getComputedStyle(document.getElementById('title')).color") == "rgb(0, 0, 0)"
-    # One line carries the organism, its size and where we are.
+    # The title takes the theme's ink colour, and the theme toggle inverts the page.
+    light = pg.evaluate(
+        "document.documentElement.setAttribute('data-theme','light');"
+        "getComputedStyle(document.getElementById('title')).color"
+    )
+    dark = pg.evaluate(
+        "document.documentElement.setAttribute('data-theme','dark');"
+        "getComputedStyle(document.getElementById('title')).color"
+    )
+    assert light != dark, (light, dark)
+    pg.evaluate("document.documentElement.setAttribute('data-theme','light')")
+    # Three lines: the organism and its size, the lead-in, then the centred gene on its own.
     line = pg.locator("#organism-line").inner_text()
     full = pg.evaluate("window.OCB_DATA.reference.display_name")
     assert line.startswith(full.split()[0][0] + ". "), line
-    assert "centered on" in line and "Mb" in line
+    assert "Mb" in line
+    assert pg.locator("#center-lead").inner_text() == "Centered on"
+    gene = pg.locator("#center-status").inner_text()
+    assert gene and gene not in line.split("\n")[0]
     assert pg.evaluate(
         "getComputedStyle(document.querySelector('#organism-name i')).fontStyle"
     ) == "italic", "a species name is italicised"
@@ -520,4 +533,38 @@ def test_viewer_scatter_refuses_to_plot_unmeasured_genes(page):
     assert "Missing data" in body.inner_text() and "nothing to plot" in body.inner_text()
     assert body.locator("svg, canvas").count() == 0, "no empty axes are drawn"
     pg.keyboard.press("Escape")
+    assert not errors
+
+
+def test_viewer_guided_tour(page):
+    """The tour steps through the page, visits the tightly co-expressed operons the build found,
+    and closes cleanly."""
+    pg, errors = page
+    pg.locator("#tour-btn").click()
+    pg.wait_for_timeout(300)
+    assert pg.locator("#tour").get_attribute("hidden") is None
+    titles, hashes, n = [], [], 0
+    while n < 15:
+        titles.append(pg.locator("#tour-title").inner_text())
+        hashes.append(pg.evaluate("location.hash"))
+        nxt = pg.locator("#tour-next")
+        last = nxt.inner_text() == "Done"
+        nxt.click()
+        pg.wait_for_timeout(250)
+        n += 1
+        if last:
+            break
+    assert len(titles) >= 4
+    assert pg.locator("#tour").get_attribute("hidden") is not None, "Done closes the tour"
+    # Where the build found tightly co-expressed operons, the tour visits them.
+    spots = pg.evaluate("window.OCB_DATA.tour || []")
+    if spots:
+        visited = {h.lstrip("#").split("&")[0] for h in hashes}
+        assert any(s["middle"] in visited for s in spots), (visited, [s["middle"] for s in spots])
+    # Escape also closes it.
+    pg.locator("#tour-btn").click()
+    pg.wait_for_timeout(250)
+    pg.keyboard.press("Escape")
+    pg.wait_for_timeout(200)
+    assert pg.locator("#tour").get_attribute("hidden") is not None
     assert not errors

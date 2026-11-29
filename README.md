@@ -76,10 +76,13 @@ The sections below explain [what the picture shows](#reading-the-picture) and [w
 - **The gene row** shows the reference genome in order, with gene symbols underneath. Arrows point in the direction of transcription.
 - **The genome bar** above the figure is the whole replicon from left to right, with a megabase scale and a red caret at the centered gene. Colored markers above the track mark runs of neighboring genes in the same broad class: ribosomal proteins, amino acid biosynthesis, energy, Mce transporters, ESX secretion, polyketide and lipid biosynthesis, PE/PPE and toxin-antitoxin in the tuberculosis build. Click a marker to jump to the middle of that group, or anywhere else on the bar to jump to the nearest gene. The classes are declared in the config (`gene_classes:`) as name and product patterns, so any organism can have its own.
 - **Genes a data set never measured** are named rather than left blank. In the tuberculosis build the tRNA, rRNA and ncRNA genes carry no values in either compendium, so their diamonds say so ("Rvnt43 *argU* (tRNA) is not measured in RNA-seq") and clicking one reports missing data instead of drawing empty axes.
-- **Operon bars** under the genes show published operon predictions, one row per publication, newest first. Each label links to its PubMed entry.
+- **Operon bars** under the genes show published operon predictions, one row per publication, newest first. Each row is marked with a small glyph rather than a cramped label: hover it for the name and source, click it to open the publication. The glyph is set per set in the config (`icon:`).
 - **Related genomes** appear below. A gene with the same color as a reference gene is its ortholog (the same gene in another species). Black genes have no ortholog among the genes in view. Rows whose region lies on the opposite strand are flipped so they read in the same direction as the reference.
 
 Interacting with the browser:
+
+- **Tour** walks a first-time reader through the picture in nine steps and stops at the most tightly co-expressed operons in the build, which are found at build time rather than written into the page: in the tuberculosis browser that is ATP synthase, mce1, the ribosomal protein operon, the mycolic acid genes, espACD and nuo. ATP synthase leads, because essentially every organism has it.
+- **Light and dark** follow the system setting and can be switched with the button in the top right; the choice is remembered in the browser.
 
 - **Navigate** with the arrow buttons (1, 5 or 10 genes; hovering one makes its target gene blink), the search box (locus tag, gene name or product words such as "ATP synthase", with suggestions as you type), the keyboard (`[` `]` `{` `}`, `/` to search), or by clicking any gene to center it. Every view has its own link.
 - **Click a diamond** for a scatter plot of the two genes across all samples, colored by experimental condition (below).

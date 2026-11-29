@@ -12,11 +12,40 @@
   --line: #d0d0d0;
   --panel: #fff;
   --focus: #0088ff;
+  /* The figure has its own ground so it can invert with the theme. */
+  --fig-bg: #fbfbfd;
+  --fig-ink: #1b1b1f;
+  --fig-ink-2: #6b6b73;
+  --fig-line: #dcdce3;
+  --track: #eceef1;
+  --page-bg: #f6f6f8;
+  --glass: rgba(255, 255, 255, 0.66);
+  --glass-line: rgba(0, 0, 0, 0.10);
+  --glass-shadow: 0 1px 2px rgba(0,0,0,.05), 0 6px 20px rgba(0,0,0,.06);
+}
+:root[data-theme="dark"] {
+  --ink: #ececf0;
+  --ink-2: #b6b6c0;
+  --ink-3: #8e8e99;
+  --line: #3a3a42;
+  --panel: #1c1c21;
+  --btn: #5a5a66;
+  --btn-hover: #70707e;
+  --fig-bg: #0e0e11;
+  --fig-ink: #f2f2f6;
+  --fig-ink-2: #9a9aa6;
+  --fig-line: #35353e;
+  --track: #24242b;
+  --page-bg: #121216;
+  --glass: rgba(32, 32, 38, 0.62);
+  --glass-line: rgba(255, 255, 255, 0.12);
+  --glass-shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.45);
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  background: #fff;
+  background: var(--page-bg);
   color: var(--ink);
   font-family: Verdana, Geneva, "DejaVu Sans", sans-serif;
   font-size: 13px;
@@ -26,7 +55,7 @@ body {
 
 /* Header: name, search and panels on one line */
 #topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; padding: 0 var(--x0); }
-#title { margin: 0; color: #000; font-weight: normal; font-size: 18px; letter-spacing: 2px; }
+#title { margin: 0; color: var(--ink); font-weight: normal; font-size: 18px; letter-spacing: 2px; }
 #tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 #search { display: flex; gap: 4px; }
 #search-box { width: 230px; height: 26px; border: 1px solid var(--line); border-radius: 2px; padding: 0 6px; font: inherit; font-size: 12px; }
@@ -56,30 +85,32 @@ body {
 }
 .popover.wide { width: min(680px, 92vw); max-height: 70vh; overflow: auto; }
 #options { width: min(640px, 94vw); max-height: 80vh; overflow: auto; }
-#options-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 18px; }
-#options-body .opt-sec { border: 1px solid #ececec; border-radius: 6px; padding: 8px 10px 10px; margin: 0; min-width: 0; background: #fcfcfc; }
+#options-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 7px 12px;
+  align-items: start; }
+#options-body .opt-sec { border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px 7px;
+  margin: 0; min-width: 0; background: var(--panel); }
 #options-body .opt-sec.wide { grid-column: 1 / -1; }
-#options-body legend { display: flex; align-items: center; gap: 6px; font-weight: bold; color: var(--ink-2); padding: 0 4px; font-size: 12px; }
+#options-body legend { display: flex; align-items: center; gap: 5px; font-weight: bold; color: var(--ink-2); padding: 0 3px; font-size: 11.5px; }
 #options-body .ico { flex: none; vertical-align: middle; }
-#options-body .cards { display: flex; flex-wrap: wrap; gap: 6px; }
+#options-body .cards { display: flex; flex-wrap: wrap; gap: 5px; }
 #options-body .card { flex: 1 1 0; min-width: 0; position: relative; cursor: pointer; }
 #options-body .card input { position: absolute; opacity: 0; pointer-events: none; }
 #options-body .card-body { display: flex; align-items: center; gap: 8px; height: 100%; box-sizing: border-box; padding: 6px 8px;
-  border: 1.5px solid var(--line); border-radius: 6px; background: #fff; transition: border-color .12s, background .12s; }
+  border: 1.5px solid var(--line); border-radius: 7px; background: var(--panel); transition: border-color .12s, background .12s; }
 #options-body .card:hover .card-body { border-color: var(--ink-3); }
-#options-body .card.on .card-body { border-color: var(--ink); background: #eef4ff; box-shadow: inset 0 0 0 1px var(--ink); }
+#options-body .card.on .card-body { border-color: var(--ink); background: rgba(90,140,220,.14); box-shadow: inset 0 0 0 1px var(--ink); }
 #options-body .card input:focus-visible + .card-body { outline: 2px solid var(--focus); outline-offset: 1px; }
 #options-body .card-txt { display: flex; flex-direction: column; min-width: 0; font-size: 12px; line-height: 1.25; }
 #options-body .card-txt b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #options-body .card-txt small { color: var(--ink-3); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #options-body .ramp-sw { display: block; width: 30px; height: 14px; border-radius: 3px; border: 1px solid #0003; }
-#options-body .tog { display: flex; align-items: center; gap: 6px; font-size: 12px; margin: 3px 0; cursor: pointer; }
+#options-body .tog { display: flex; align-items: center; gap: 6px; font-size: 12px; margin: 1px 0; cursor: pointer; line-height: 1.3; }
 #options-body .tog input { margin: 0; flex: none; }
 #options-body .tog-txt { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
 #options-body .tog-link { color: var(--ink-3); display: inline-flex; margin-left: 2px; }
 #options-body .tog-link:hover { color: #1a5fb4; }
-#options-body .sub-h { font-size: 11px; font-weight: bold; color: var(--ink-3); margin: 8px 0 3px; text-transform: uppercase; letter-spacing: .04em; }
-#options-body .sub-note { font-size: 11px; color: var(--ink-3); margin: 0 0 6px; }
+#options-body .sub-h { font-size: 10.5px; font-weight: bold; color: var(--ink-3); margin: 5px 0 1px; text-transform: uppercase; letter-spacing: .04em; }
+#options-body .sub-note { font-size: 10.5px; color: var(--ink-3); margin: 0 0 3px; line-height: 1.3; }
 #options-body .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 18px; }
 #options-body .row-actions { grid-column: 1 / -1; display: flex; gap: 8px; }
 #options-body .row-actions .btn { display: inline-flex; align-items: center; gap: 5px; }
@@ -207,7 +238,7 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
 
 /* Expression dataset switch, overlaid on the triangle's top-right corner */
 #figure { position: relative; }
-#ds-switch { position: absolute; top: 46px; right: calc(var(--x0) + 14px); display: flex; border: 1px solid #777; border-radius: 3px; overflow: hidden; }
+#ds-switch { position: absolute; top: 72px; right: calc(var(--x0) + 14px); display: flex; border: 1px solid #777; border-radius: 3px; overflow: hidden; }
 #ds-switch[hidden] { display: none; }
 #ds-switch button { background: #222; color: #ddd; border: 0; border-left: 1px solid #555; padding: 4px 10px 3px; font: inherit; font-size: 11px; cursor: pointer;
   display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 64px; }
@@ -346,8 +377,11 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
 
 /* Genome bar: the whole chromosome, left to right, above the figure */
 #genome-bar-wrap { padding: 0 var(--x0); margin: 2px 0 4px; }
-#organism-line { text-align: center; font-size: 14px; margin-bottom: 1px; }
-#organism-name { font-weight: 700; }
+#organism-line { text-align: center; line-height: 1.22; margin-bottom: 3px; }
+#organism-name { font-weight: 700; font-size: 15px; }
+#center-lead { font-size: 11px; color: var(--ink-3); margin-top: 1px; }
+#center-status { font-size: 15px; }
+#center-status b { color: var(--ink); }
 #genome-bar { display: block; width: 100%; height: 44px; cursor: pointer; }
 #genome-bar:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .bar-mark { pointer-events: none; }
@@ -370,3 +404,46 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
 .explain-more summary::before { content: "\25b8 "; }
 .explain-more details[open] summary::before { content: "\25be "; }
 .explain-more details[open]::after { content: ""; display: block; }
+
+
+/* Theme toggle and the glass surfaces it switches */
+.icon-btn { min-width: 34px; padding: 4px 8px; }
+#theme-btn::before { content: "\25D1"; font-size: 14px; line-height: 1; }
+#figure { background: var(--fig-bg); border-radius: 14px; border: 1px solid var(--fig-line);
+  box-shadow: var(--glass-shadow); overflow: hidden; }
+#nav { top: 20px; left: calc(var(--x0) + 18px); right: calc(var(--x0) + 18px); }
+.btn.outline, #ds-switch, .popover, #search-box, dialog {
+  background: var(--glass); backdrop-filter: saturate(180%) blur(14px);
+  -webkit-backdrop-filter: saturate(180%) blur(14px); border-color: var(--glass-line); }
+.btn.outline { color: var(--ink-2); }
+.btn.outline:hover, .btn.outline[aria-expanded="true"] { background: var(--glass); color: var(--ink); }
+.popover, dialog { box-shadow: var(--glass-shadow); border-radius: 14px; }
+#ds-switch { border-radius: 10px; border-color: var(--glass-line); overflow: hidden; }
+#ds-switch button { background: transparent; color: var(--fig-ink-2); border-left-color: var(--glass-line); }
+#ds-switch button:hover { background: rgba(127,127,127,.14); color: var(--fig-ink); }
+#ds-switch button[aria-pressed="true"] { background: rgba(127,127,127,.18); color: var(--fig-ink); }
+#search-box { color: var(--ink); }
+#search-list, #options, #about { background: var(--panel); }
+.trackicon { cursor: pointer; }
+.trackicon:focus { outline: none; }
+.trackicon:focus rect:last-child { stroke: var(--focus); stroke-width: 2; }
+.trackicon:hover path, .trackicon:hover rect:not(:last-child), .trackicon:hover circle { opacity: .65; }
+
+/* Guided tour: a spotlight over the page and a card that explains each step */
+#tour[hidden] { display: none; }
+#tour { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+#tour-spot { position: absolute; border-radius: 10px; pointer-events: none;
+  box-shadow: 0 0 0 9999px rgba(10,10,14,.55), 0 0 0 3px var(--accent);
+  transition: all .28s cubic-bezier(.4,0,.2,1); }
+#tour-card { position: absolute; width: min(380px, 88vw); pointer-events: auto;
+  background: var(--glass); backdrop-filter: saturate(180%) blur(18px);
+  -webkit-backdrop-filter: saturate(180%) blur(18px);
+  border: 1px solid var(--glass-line); border-radius: 14px; box-shadow: var(--glass-shadow);
+  padding: 14px 16px 12px; color: var(--ink); transition: all .28s cubic-bezier(.4,0,.2,1); }
+#tour-step { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }
+#tour-title { margin: 2px 0 6px; font-size: 16px; }
+#tour-text { font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+#tour-text b { color: var(--ink); }
+#tour-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.tour-spacer { flex: 1; }
+@media (prefers-reduced-motion: reduce) { #tour-spot, #tour-card { transition: none; } }
