@@ -211,3 +211,109 @@ def test_viewer_click_operon_bar_centers_it(page):
     units = pg.evaluate("window.OCB_DATA.operon_sets.flatMap(s => s.units.map(u => u.genes))")
     assert any(data in u and u.index(data) == (len(u) - 1) // 2 for u in units)
     assert errors == []
+
+
+def test_viewer_new_marks_off_by_default_and_toggle(page):
+    """Shared-sequence hatching, the junction strip and the residual colors are all opt-in."""
+    pg, errors = page
+    pg.evaluate("location.hash = '#SYN0068'")
+    pg.wait_for_timeout(100)
+    assert pg.locator(".simmark").count() == 0
+    assert pg.locator(".jxmark").count() == 0
+    pg.evaluate("location.hash = '#SYN0068&sim=1&jx=start,terminator,readthrough'")
+    pg.wait_for_timeout(150)
+    assert pg.locator(".simmark").count() == 1
+    assert pg.locator(".jxmark").count() > 0
+    pg.evaluate("location.hash = '#SYN0068'")
+    pg.wait_for_timeout(100)
+    assert pg.locator(".jxmark").count() == 0
+    assert not errors
+
+
+def test_viewer_shared_sequence_warning_is_always_in_the_tooltip(page):
+    pg, errors = page
+    pg.evaluate("location.hash = '#SYN0068'")
+    pg.wait_for_timeout(100)
+    d = pg.locator("path.diamond[aria-label^='SYN0068 and SYN0071c']").first
+    assert "share long stretches of sequence" in d.get_attribute("aria-label")
+    d.hover()
+    pg.wait_for_timeout(50)
+    assert "may be technical" in pg.locator("#tip").text_content()
+    assert not errors
+
+
+def test_viewer_unexpected_coupling_colors(page):
+    pg, errors = page
+    pg.evaluate("location.hash = '#SYN0068'")
+    pg.wait_for_timeout(100)
+    sel = "path.diamond[aria-label^='SYN0068 and']"
+    before = [pg.locator(sel).nth(k).get_attribute("fill") for k in range(4)]
+    pg.evaluate("location.hash = '#SYN0068&col=resid'")
+    pg.wait_for_timeout(150)
+    after = [pg.locator(sel).nth(k).get_attribute("fill") for k in range(4)]
+    assert before != after and not any("nodata" in f for f in after)
+    pg.locator("path.diamond[aria-label^='SYN0068 and']").nth(1).hover()
+    pg.wait_for_timeout(50)
+    assert "Typical r" in pg.locator("#tip").text_content()
+    assert "Correlation vs typical" in pg.locator("#main").text_content()
+    pg.evaluate("location.hash = '#SYN0068'")
+    pg.wait_for_timeout(100)
+    assert not errors
+
+
+def test_viewer_gene_table_and_options_sections(page):
+    pg, errors = page
+    pg.evaluate("location.hash = '#SYN0068'")
+    pg.wait_for_timeout(100)
+    pg.locator("g.gene.center").first.click()
+    pg.wait_for_timeout(150)
+    box = pg.locator(".gene-table")
+    assert box.count() == 1 and "Possible polar effect" in box.text_content()
+    pg.keyboard.press("Escape")
+    pg.click("#options-btn")
+    body = pg.locator("#options-body").text_content()
+    for text in (
+        "Junction features",
+        "Scatter plots",
+        "Correlation vs typical",
+        "condition class differs",
+    ):
+        assert text in body
+    assert (
+        pg.locator("#options-body input[type=checkbox]:checked").count() >= 1
+    )  # operon sets stay on
+    for label in ("Hairpin prediction", "Hatch pairs", "Test whether a condition class"):
+        assert not pg.get_by_label(label, exact=False).first.is_checked()
+    pg.keyboard.press("Escape")
+    assert not errors
+
+
+def test_viewer_track_order_and_junction_keyboard(page):
+    """Operon tracks read top to bottom in configured order in every placement; the junction
+    strip is one tab stop, moved along with the arrow keys."""
+    pg, errors = page
+    names = pg.evaluate("window.OCB_DATA.operon_sets.map(s => s.name)")
+    for mode in ("below", "split", "above"):
+        pg.evaluate(f"location.hash = '#SYN0068&tracks={mode}'")
+        pg.wait_for_timeout(120)
+        labels = pg.evaluate(
+            "Array.from(document.querySelectorAll('#main .tracklabel'))"
+            ".filter(t => t.textContent !== 'intergenic')"
+            ".map(t => [t.getBoundingClientRect().top, t.textContent])"
+            ".sort((a, b) => a[0] - b[0]).map(x => x[1])"
+        )
+        assert labels == names, mode
+    pg.evaluate("location.hash = '#SYN0068&jx=start,readthrough'")
+    pg.wait_for_timeout(120)
+    marks = pg.locator(".jxmark")
+    assert marks.count() > 2
+    assert pg.locator(".jxmark[tabindex='0']").count() == 1
+    first = pg.locator(".jxmark[tabindex='0']")
+    first.focus()
+    label0 = pg.evaluate("document.activeElement.getAttribute('aria-label')")
+    pg.keyboard.press("ArrowRight")
+    label1 = pg.evaluate("document.activeElement.getAttribute('aria-label')")
+    assert label0.startswith("Between ") and label1 != label0
+    pg.evaluate("location.hash = '#SYN0068'")
+    pg.wait_for_timeout(100)
+    assert not errors

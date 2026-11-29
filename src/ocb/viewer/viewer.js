@@ -46,8 +46,12 @@
                [0.625, "#ffff00"], [0.75, "#ff8000"], [0.875, "#ff0000"], [1, "#800000"]],
     // Diverging blue-white-red (ColorBrewer RdBu), color-blind safe, white at r = 0.
     diverging: [[0, "#2166ac"], [0.25, "#67a9cf"], [0.5, "#f7f7f7"], [0.75, "#ef8a62"], [1, "#b2182b"]],
+    // "Correlation vs typical": purple-white-green (ColorBrewer PRGn), distinct from both r scales.
+    resid: [[0, "#762a83"], [0.25, "#af8dc3"], [0.5, "#f7f7f7"], [0.75, "#7fbf7b"], [1, "#1b7837"]],
   };
   const RAMP_DOMAIN = { diverging: [-1, 1] }; // others use the build's color_min..color_max
+  const RESID_DOMAIN = [-0.5, 0.5];           // r minus typical r (95% of |differences| are below 0.35)
+  const GAP_BINS = [0, 21, 51, 101, 201, 501]; // neighbors' expected r also depends on the gap (bp)
   const SITE_COLOR = { start: "#1a7a34", end: "#b2182b" };
   const EXPECTED_WINDOW = { start: 500, end: 300 }; // bp around operon ends counted as "expected"
 
@@ -124,6 +128,16 @@
     });
   });
 
+  // Gene pairs that share long stretches of DNA sequence (their r is partly technical).
+  const similar = new Map(); // "rep|a|b" (a < b) -> shared fraction of 25-mers
+  (D.similar_pairs || []).forEach(function (p) { similar.set(p[0] + "|" + p[1] + "|" + p[2], p[3]); });
+  function similarOf(r, ia, ib) { return similar.get(r + "|" + Math.min(ia, ib) + "|" + Math.max(ia, ib)); }
+  // Junction features between same-strand neighbors, keyed "upstream|downstream".
+  const JX = D.junctions || null;
+  const JX_FEATURES = ["start", "antisense", "terminator", "readthrough"];
+  const jxFeatures = JX ? JX_FEATURES.filter(function (f) { return JX.features.indexOf(f) >= 0; }) : [];
+  const geneTables = D.gene_tables || [];
+
   // ---- State, kept in the URL hash -------------------------------------------
   function defaults() {
     return {
@@ -137,6 +151,10 @@
       ramp: "original",
       tracks: "below",
       dataset: D.correlations.default,
+      color: "r",          // "r", or "resid": r minus the r expected at that distance and orientation
+      simMark: false,      // hatch diamonds of gene pairs that share long stretches of sequence
+      ctest: false,        // condition-class test in scatter plots (exploratory)
+      jx: new Set(),       // junction features shown in the strip under the genes
     };
   }
   const state = defaults();
@@ -166,6 +184,10 @@
       else if (k === "st") state.starts = v === "1";
       else if (k === "en") state.ends = v === "1";
       else if (k === "as") state.antisense = v === "1";
+      else if (k === "col" && v === "resid") state.color = v;
+      else if (k === "sim") state.simMark = v === "1";
+      else if (k === "ct") state.ctest = v === "1";
+      else if (k === "jx") state.jx = new Set(list.filter(function (f) { return JX_FEATURES.indexOf(f) >= 0; }));
     });
   }
 
@@ -175,7 +197,8 @@
     if (!sameSet(state.ops, d.ops)) n++;
     if (!sameSet(state.sites, d.sites)) n++;
     if (!sameSet(state.conds, d.conds)) n++;
-    ["starts", "ends", "antisense", "flip", "ramp", "tracks"].forEach(function (k) { if (state[k] !== d[k]) n++; });
+    ["starts", "ends", "antisense", "flip", "ramp", "tracks", "color", "simMark", "ctest"].forEach(function (k) { if (state[k] !== d[k]) n++; });
+    if (state.jx.size) n++;
     if (corrSet.key && corrSet.key !== D.correlations.default) n++;
     return n;
   }
@@ -195,6 +218,10 @@
     if (state.ramp !== "original") parts.push("ramp=" + state.ramp);
     if (state.tracks !== "below") parts.push("tracks=" + state.tracks);
     if (corrSet.key && corrSet.key !== D.correlations.default) parts.push("ds=" + corrSet.key);
+    if (state.color !== "r") parts.push("col=" + state.color);
+    if (state.simMark) parts.push("sim=1");
+    if (state.ctest) parts.push("ct=1");
+    if (state.jx.size) parts.push("jx=" + Array.from(state.jx).join(","));
     const h = "#" + parts.join("&");
     if (location.hash !== h) {
       if (push && location.hash) history.pushState(null, "", h); else history.replaceState(null, "", h);
@@ -216,10 +243,11 @@
   }
   function hexToRgb(h) { return [1, 3, 5].map(function (i) { return parseInt(h.substr(i, 2), 16); }); }
   function isDark(hex) { const c = hexToRgb(hex); return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] < 110; }
-  function rampDomain() { return RAMP_DOMAIN[state.ramp] || [CMIN, CMAX]; }
+  function residMode() { return state.color === "resid" && !!corrSet.key; }
+  function rampDomain() { return residMode() ? RESID_DOMAIN : RAMP_DOMAIN[state.ramp] || [CMIN, CMAX]; }
   function rampColor(r) {
     if (r === null || r === undefined) return NO_DATA;
-    const stops = RAMPS[state.ramp], dom = rampDomain();
+    const stops = RAMPS[residMode() ? "resid" : state.ramp], dom = rampDomain();
     const t = Math.max(0, Math.min(1, (r - dom[0]) / (dom[1] - dom[0])));
     for (let i = 1; i < stops.length; i++) {
       if (t <= stops[i][0]) {
@@ -265,6 +293,57 @@
     // 1 for any gene with expression data (some defined correlation), otherwise "no data".
     const band = corrSet.bands[rep.id];
     return band && band[i].some(function (v) { return v !== null; }) ? 1 : null;
+  }
+
+  // ---- Expected r: the genome-wide median for pairs alike in distance and orientation ----
+  // Distance in genes, orientation (same strand, convergent or divergent) and, for neighbors,
+  // the intergenic gap. "Unexpected coupling" colors r minus this value, so pairs that are more
+  // or less coupled than their spacing alone predicts stand out.
+  function orientOf(ga, gb) { return ga.strand === gb.strand ? "s" : ga.strand === "+" ? "c" : "v"; }
+  function gapOf(rep, ga, gb) {
+    let gap = gb.start - ga.end - 1;
+    if (gap < -rep.length / 2) gap += rep.length; // across the origin
+    return gap;
+  }
+  function gapBin(gap) { let b = 0; while (b < GAP_BINS.length && gap >= GAP_BINS[b]) b++; return b; }
+  function expectedTable(set) {
+    if (set._expected) return set._expected;
+    const groups = new Map();
+    const add = function (key, v) { if (!groups.has(key)) groups.set(key, []); groups.get(key).push(v); };
+    ref.replicons.forEach(function (rep) {
+      const band = set.bands[rep.id];
+      if (!band) return;
+      const n = rep.genes.length, circ = rep.topology !== "linear";
+      for (let i = 0; i < n; i++) {
+        for (let d = 1; d <= set.k; d++) {
+          let j = i + d;
+          if (j >= n) { if (!circ) break; j -= n; }
+          const v = band[i][d - 1];
+          if (v === null || v === undefined) continue;
+          const ga = rep.genes[i], gb = rep.genes[j], o = orientOf(ga, gb);
+          add(String(d), v);
+          add(d + o, v);
+          if (d === 1) add(d + o + gapBin(gapOf(rep, ga, gb)), v);
+        }
+      }
+    });
+    const med = new Map();
+    groups.forEach(function (vs, key) {
+      if (vs.length < 20) return;
+      vs.sort(function (a, b) { return a - b; });
+      const m = vs.length >> 1;
+      med.set(key, vs.length % 2 ? vs[m] : (vs[m - 1] + vs[m]) / 2);
+    });
+    set._expected = med;
+    return med;
+  }
+  function expectedR(rep, i, j, d) {
+    if (!corrSet.key || d < 1) return null;
+    const t = expectedTable(corrSet), ga = rep.genes[i], gb = rep.genes[j], o = orientOf(ga, gb);
+    const v = d === 1 ? t.get(d + o + gapBin(gapOf(rep, ga, gb))) : undefined;
+    if (v !== undefined) return v;
+    if (t.has(d + o)) return t.get(d + o);
+    return t.has(String(d)) ? t.get(String(d)) : null;
   }
 
   // ---- Protein annotation (Pfam domains, COGs), optional --------------------------
@@ -388,6 +467,8 @@
     const host = tl.set.url ? el("a", { href: tl.set.url, target: "_blank", rel: "noopener", class: "tracklink" }, pinHost) : pinHost;
     const lbl = el("text", { x: X0 - 6, y: y + tl.height / 2 + 3, "text-anchor": "end", class: "tracklabel" }, host);
     lbl.textContent = tl.set.name;
+    // Squeeze a label that is wider than the left margin rather than clip it.
+    try { if (lbl.getComputedTextLength() > X0 - 8) { lbl.setAttribute("textLength", X0 - 8); lbl.setAttribute("lengthAdjust", "spacingAndGlyphs"); } } catch (e) { /* not rendered yet */ }
     if (tl.set.url) {
       const t = el("title", {}, lbl);
       t.textContent = (tl.set.source || tl.set.name) + "\nOpen the publication (" + tl.set.url + ")";
@@ -548,6 +629,129 @@
     });
   }
 
+  /** Why a similar-sequence pair's r may be technical, worded for the data set on screen. */
+  function similarText(sim) {
+    const kind = datasetIcon(corrSet);
+    const why = kind === "microarray" ? "array probes can cross-hybridize" : kind === "rnaseq" ? "sequencing reads can map to both genes" :
+      "array probes can cross-hybridize and sequencing reads can map to both genes";
+    return "Similar sequence: the two genes share long stretches of DNA (" + Math.round(100 * sim) +
+      "% of the shorter gene's 25-mers), so part of this correlation may be technical: " + why + ".";
+  }
+
+  // ---- Junction strip: features of the junction between same-strand neighbors -----
+  // Drawn in a light band of its own, with glyphs that differ from the mapped-site marks above:
+  // a teal TSS arrow (solid head = leaderless, open head = leadered), a purple antisense TSS arrow,
+  // a grey stem-loop for a predicted hairpin and a readthrough meter. Up to four glyphs sit in a
+  // 2 x 2 grid centered on the gap between the two genes, so each belongs visibly to its junction.
+  const JX_CELL = 11;              // grid cell (px)
+  const JX_KEY_H = 14;             // key line under the strip
+  const JX_COLOR = { start: "#0f766e", antisense: "#7b3294", terminator: "#374151", readthrough: "#2b6cb0" };
+  const JX_NAME = { start: "TSS before the next gene (solid head = leaderless)", antisense: "antisense TSS in the gap",
+    terminator: "predicted hairpin", readthrough: "readthrough (fill = share)" };
+  function jxShown() { return jxFeatures.filter(function (f) { return state.jx.has(f); }); }
+  function jxRows() { return jxShown().length > 2 ? 2 : 1; }
+  function jxHeight() { return jxRows() * JX_CELL + 6; }
+  /** The junction record for two neighbors in gene order, or null. */
+  function junctionOf(ga, gb) {
+    if (!JX || ga.strand !== gb.strand) return null;
+    const key = ga.strand === "+" ? ga.id + "|" + gb.id : gb.id + "|" + ga.id;
+    const row = JX.rows[key];
+    return row ? { row: row, up: ga.strand === "+" ? ga : gb, down: ga.strand === "+" ? gb : ga } : null;
+  }
+  function minus(v) { return String(v).replace(/^-/, "−"); }
+  /** One line per shown feature (plain words, no citations: those are on the options' checkboxes). */
+  function junctionBits(j) {
+    const r = j.row, bits = [], on = jxShown();
+    if (on.indexOf("start") >= 0) bits.push(r.s === "leaderless" ? "leaderless TSS at the start codon of " + esc(j.down.id) :
+      r.s === "leadered" ? "TSS 4–300 nt before " + esc(j.down.id) + " (leadered); co-transcription from upstream is still possible" :
+      "no TSS mapped before " + esc(j.down.id));
+    if (on.indexOf("antisense") >= 0) bits.push(r.a ? "antisense TSS in the gap" : "no antisense TSS in the gap");
+    if (on.indexOf("terminator") >= 0) bits.push(r.t === "canonical" ? "predicted hairpin with U-tract, ΔG " + minus(r.tm) + " kcal/mol" :
+      r.t === "noncanonical" ? "hairpin without U-tract only (ΔG " + minus(r.tm) + " kcal/mol; not drawn)" : "no hairpin predicted");
+    if (on.indexOf("readthrough") >= 0) bits.push(r.rt === undefined ? "readthrough not measured" :
+      r.rn !== undefined && r.rn < JX.readthrough_min_n ? "readthrough not shown: only " + r.rn + " molecules" :
+      Math.round(100 * r.rt) + "% of " + (r.rn !== undefined ? r.rn.toLocaleString() + " " : "") + "transcripts from " + esc(j.up.id) + " read through");
+    return bits;
+  }
+  function junctionHtml(j, short) {
+    const bits = junctionBits(j);
+    if (short) return "Between " + j.up.id + " and " + j.down.id + ": " + bits.join("; ").replace(/<[^>]+>/g, "");
+    return "<b>Between " + esc(j.up.id) + " and " + esc(j.down.id) + "</b><ul class='tip-list'>" +
+      bits.map(function (b) { return "<li>" + b + "</li>"; }).join("") + "</ul>" +
+      "<span class='dim'>Definitions and sources: Display options, Junction features (hover a checkbox)</span>";
+  }
+  /** Draw one glyph in a cell centered at (cx, cy); fwd: transcription runs left to right. */
+  function jxGlyph(g, f, r, cx, cy, fwd) {
+    const dir = fwd ? 1 : -1, c = JX_COLOR[f];
+    if (f === "start" && r.s) {
+      const x0 = cx - 3.5 * dir, x1 = cx + 1.5 * dir;
+      el("path", { d: "M" + x0 + "," + (cy + 5) + "V" + (cy - 2) + "H" + x1, fill: "none", stroke: c, "stroke-width": 1.5 }, g);
+      if (r.s === "leaderless") el("path", { d: "M" + x1 + "," + (cy - 5) + "L" + (x1 + 4 * dir) + "," + (cy - 2) + "L" + x1 + "," + (cy + 1) + "Z", fill: c }, g);
+      else el("path", { d: "M" + x1 + "," + (cy - 5) + "L" + (x1 + 4 * dir) + "," + (cy - 2) + "L" + x1 + "," + (cy + 1), fill: "none", stroke: c, "stroke-width": 1.3 }, g);
+    } else if (f === "antisense" && r.a) {
+      const x0 = cx + 3.5 * dir, x1 = cx - 1.5 * dir;
+      el("path", { d: "M" + x0 + "," + (cy - 5) + "V" + (cy + 2) + "H" + x1, fill: "none", stroke: c, "stroke-width": 1.5 }, g);
+      el("path", { d: "M" + x1 + "," + (cy - 1) + "L" + (x1 - 4 * dir) + "," + (cy + 2) + "L" + x1 + "," + (cy + 5) + "Z", fill: c }, g);
+    } else if (f === "terminator" && r.t === "canonical") {
+      el("path", { d: "M" + cx + "," + (cy + 5) + "V" + (cy - 0.5), stroke: c, "stroke-width": 1.5, fill: "none" }, g);
+      el("circle", { cx: cx, cy: cy - 2.8, r: 2.6, fill: "none", stroke: c, "stroke-width": 1.4 }, g);
+    } else if (f === "readthrough" && r.rt !== undefined && !(r.rn !== undefined && r.rn < JX.readthrough_min_n)) {
+      const h = JX_CELL - 1, top = cy - h / 2;
+      el("rect", { x: cx - 3, y: top, width: 6, height: h, fill: "#e5e7eb", stroke: "#94a3b8", "stroke-width": 1 }, g);
+      el("rect", { x: cx - 2.5, y: top + h * (1 - r.rt), width: 5, height: h * r.rt, fill: c }, g);
+    }
+  }
+  /** Cell centers for n glyphs around (bx, mid): a row of up to two, or a 2 x 2 grid. */
+  function jxCells(n, bx, mid) {
+    const h = JX_CELL / 2;
+    if (n === 1) return [[bx, mid]];
+    if (n === 2) return [[bx - h, mid], [bx + h, mid]];
+    return [[bx - h, mid - h], [bx + h, mid - h], [bx - h, mid + h], [bx + h, mid + h]];
+  }
+  let jxNodes = [];
+  function drawJunctions(svg, view, y) {
+    const shown = jxShown();
+    jxNodes = [];
+    if (!shown.length) return;
+    el("rect", { x: X0, y: y, width: N * PITCH, height: jxHeight(), fill: "#f3f4f6" }, svg);
+    const mid = y + jxHeight() / 2;
+    for (let c = 0; c + 1 < N; c++) {
+      const i = view.cols[c], k = view.cols[c + 1];
+      if (i === null || k === null) continue;
+      const ga = view.rep.genes[i], gb = view.rep.genes[k];
+      const j = junctionOf(ga, gb);
+      if (!j) continue;
+      const bx = X0 + (c + 1) * PITCH, g = el("g", { class: "jxmark", role: "img", tabindex: "-1" }, svg);
+      g.setAttribute("aria-label", junctionHtml(j, true));
+      el("line", { x1: bx, x2: bx, y1: y, y2: y + 3, stroke: "#cbd5e1" }, g);
+      const cells = jxCells(shown.length, bx, mid);
+      shown.forEach(function (f, n) { jxGlyph(g, f, j.row, cells[n][0], cells[n][1], ga.strand === "+"); });
+      el("rect", { x: bx - JX_CELL - 1, y: y, width: 2 * JX_CELL + 2, height: jxHeight(), fill: "transparent", class: "jxhit" }, g);
+      hover(g, function () { return junctionHtml(j, false); });
+      g.addEventListener("keydown", function (e) {
+        const at = jxNodes.indexOf(g), step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+        if (!step) return;
+        e.preventDefault(); e.stopPropagation();
+        const next = jxNodes[Math.max(0, Math.min(jxNodes.length - 1, at + step))];
+        g.setAttribute("tabindex", "-1"); next.setAttribute("tabindex", "0"); next.focus();
+      });
+      jxNodes.push(g);
+    }
+    // One tab stop for the strip; arrow keys move along it.
+    if (jxNodes.length) jxNodes[Math.min(jxNodes.length - 1, jxNodes.length >> 1)].setAttribute("tabindex", "0");
+    // Key line, drawn with the same glyphs.
+    const ky = y + jxHeight() + JX_KEY_H / 2 + 1;
+    let kx = X0 + 4;
+    const kg = el("g", { class: "jxkey pin" }, svg.querySelector(":scope > g.pin") || svg);
+    const sample = { s: "leaderless", a: 1, t: "canonical", rt: 0.6, rn: 999 };
+    shown.forEach(function (f) {
+      jxGlyph(kg, f, sample, kx + 5, ky, true);
+      const t = el("text", { x: kx + 13, y: ky + 3.5, class: "jxkey-t" }, kg);
+      t.textContent = JX_NAME[f];
+      kx += 22 + JX_NAME[f].length * 5.3;
+    });
+  }
+
   // ---- Highlighting ---------------------------------------------------------
   let geneNodes = [];
   const cmpByRef = new Map(); // reference gene id -> its ortholog tiles in the comparison rows
@@ -608,6 +812,11 @@
     const p = el("pattern", { id: "nodata", width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, d);
     el("rect", { width: 6, height: 6, fill: NO_DATA }, p);
     el("line", { x1: 0, y1: 0, x2: 0, y2: 6, stroke: "#3a3a3a", "stroke-width": 3 }, p);
+    // Shared-sequence pairs: thin dark stripes over the diamond's own color, so r stays readable.
+    // Two-tone (white and black) so the stripes show on light and dark diamonds alike.
+    const q = el("pattern", { id: "similar", width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, d);
+    el("line", { x1: 1, y1: 0, x2: 1, y2: 6, stroke: "#fff", "stroke-width": 1, "stroke-opacity": 0.8 }, q);
+    el("line", { x1: 2, y1: 0, x2: 2, y2: 6, stroke: "#000", "stroke-width": 0.8, "stroke-opacity": 0.6 }, q);
     return d;
   }
 
@@ -685,8 +894,7 @@
       const s = parseInt(b.dataset.step, 10);
       b.disabled = linear && (s < 0 ? state.center === 0 : state.center === rep.genes.length - 1);
     });
-    const ob = document.getElementById("options-btn"), nc = changedOptions();
-    ob.textContent = "Display options" + (nc ? " (" + nc + " changed)" : "");
+    updateOptionsCount();
 
     const svg = document.getElementById("main");
     svg.innerHTML = "";
@@ -699,12 +907,17 @@
     // Operon tracks: which go above and which below the gene row.
     const tracks = D.operon_sets.filter(function (s) { return state.ops.has(s.key); }).map(function (s) { return trackLayout(s, view); });
     const above = [], below = [];
+    // Split: the first half of the sets goes above the genes, the rest below; both halves keep the
+    // configured order from top to bottom.
+    const nAbove = Math.ceil(tracks.length / 2);
     tracks.forEach(function (t, k) {
-      if (state.tracks === "above" || (state.tracks === "split" && k % 2 === 1)) above.push(t); else below.push(t);
+      if (state.tracks === "above" || (state.tracks === "split" && k < nAbove)) above.push(t); else below.push(t);
     });
     const aboveH = above.reduce(function (h, t) { return h + t.height + TRACK_GAP; }, 0);
-    const geneY = selfY + 8 + aboveH + LANE_H;
-    const belowStart = geneY + GENE_H + NAME_H + LANE_H;
+    const geneY = selfY + 8 + (aboveH ? aboveH + 8 : 0) + LANE_H;
+    const jxOn = jxFeatures.some(function (f) { return state.jx.has(f); });
+    const jxY = geneY + GENE_H + NAME_H + LANE_H + 6;
+    const belowStart = jxY + (jxOn ? 6 + jxHeight() + JX_KEY_H + 4 : 0);
     const belowH = below.reduce(function (h, t) { return h + t.height + TRACK_GAP; }, 0);
     const totalH = belowStart + belowH + 8;
     svg.removeAttribute("width"); svg.removeAttribute("height");
@@ -732,12 +945,19 @@
         const cx = (centerX(a) + centerX(b)) / 2, cy = base - (d + 1) * DIAMOND_HH;
         const hw = PITCH / 2;
         const ga = rep.genes[ia], gb = rep.genes[ib];
-        const label = d === 0 ? ga.id + " with itself" : ga.id + " and " + gb.id + ", r = " + (r === null ? "no data" : r.toFixed(2));
+        const ex = d > 0 && r !== null && residMode() ? expectedR(rep, ia, ib, d) : null;
+        const shown = residMode() ? (d === 0 ? (r === null ? null : 0) : ex === null ? null : r - ex) : r;
+        const sim = d > 0 ? similarOf(state.rep, ia, ib) : undefined;
+        const label = d === 0 ? ga.id + " with itself" : ga.id + " and " + gb.id + ", r = " + (r === null ? "no data" : r.toFixed(2)) +
+          (ex !== null ? ", typical " + ex.toFixed(2) + ", difference " + (r - ex >= 0 ? "+" : "−") + Math.abs(r - ex).toFixed(2) : "") +
+          (sim !== undefined ? "; the genes share long stretches of sequence" : "");
+        const shape = "M" + cx + "," + (cy - DIAMOND_HH) + "L" + (cx + hw) + "," + cy + "L" + cx + "," + (cy + DIAMOND_HH) + "L" + (cx - hw) + "," + cy + "Z";
         const p = el("path", {
-          d: "M" + cx + "," + (cy - DIAMOND_HH) + "L" + (cx + hw) + "," + cy + "L" + cx + "," + (cy + DIAMOND_HH) + "L" + (cx - hw) + "," + cy + "Z",
-          fill: diamondFill(r), class: "diamond", tabindex: a + "," + b === focusKey ? "0" : "-1",
+          d: shape,
+          fill: diamondFill(shown), class: "diamond", tabindex: a + "," + b === focusKey ? "0" : "-1",
           role: "button", "aria-label": label,
         }, tri);
+        if (sim !== undefined && state.simMark) el("path", { d: shape, fill: "url(#similar)", class: "simmark", "pointer-events": "none" }, tri);
         diamonds.set(a + "," + b, p);
         p.addEventListener("focus", function () { focusKey = a + "," + b; });
         hover(p, function () {
@@ -747,9 +967,17 @@
             const gap = gb.start - ga.end - 1;
             ctx += gap > -100000 ? (gap >= 0 ? ", " + gap.toLocaleString() + " bp apart" : ", overlapping by " + (-gap) + " bp") : "";
           }
+          if (d === 1 && ga.strand === gb.strand && jxShown().length) {
+            const jr = junctionOf(ga, gb);
+            if (jr) ctx += "<br>" + esc(junctionHtml(jr, true));
+          }
+          const resid = ex !== null && r !== null
+            ? "<br>Typical r at this spacing and orientation: " + minus(ex.toFixed(2)) + "; difference <b>" + (r - ex >= 0 ? "+" : "−") + Math.abs(r - ex).toFixed(2) + "</b>"
+            : "";
+          const simNote = sim !== undefined ? "<br><span class='warn'>" + similarText(sim) + "</span>" : "";
           return "<b>" + esc(ga.id) + "</b>" + (ga.name ? " " + esc(ga.name) : "") + " &times; <b>" + esc(gb.id) + "</b>" +
             (gb.name ? " " + esc(gb.name) : "") + "<br>Pearson r = " + (r === null ? "no data" : "<b>" + r.toFixed(3) + "</b>") +
-            " <span class='dim'>(" + esc(corrSet.name) + ")</span><br><span class='dim'>" + ctx + "</span>" +
+            " <span class='dim'>(" + esc(corrSet.name) + ")</span>" + resid + simNote + "<br><span class='dim'>" + ctx + "</span>" +
             (corrSet.scatter && r !== null ? "<br><span class='dim'>click (or Enter) for the per-sample scatter plot</span>" : "");
         }, function () {
           highlightGenes(view, [ga.id, gb.id], true);
@@ -762,7 +990,7 @@
             el("polyline", { points: pts, fill: "none", stroke: "#fff", "stroke-width": 1.2, "stroke-dasharray": "3,2" }, guides);
           });
         }, function () { highlightGenes(view, [ga.id, gb.id], false); guides.innerHTML = ""; });
-        if (d > 0) p.addEventListener("click", function () { openScatter(ga, gb, r, p); });
+        if (d > 0) p.addEventListener("click", function () { openScatter(ga, gb, r, p, sim); });
       }
     }
 
@@ -774,7 +1002,7 @@
 
     // Tracks above (nearest the gene row first), then the gene row with its site lanes, then tracks below.
     let y = geneY - LANE_H;
-    above.forEach(function (t) { y -= t.height + TRACK_GAP; drawTrack(svg, t, y, true, view); });
+    above.slice().reverse().forEach(function (t) { y -= t.height + TRACK_GAP; drawTrack(svg, t, y, true, view); });
     view.cols.forEach(function (i, c) {
       if (i === null) return;
       const g = rep.genes[i];
@@ -814,6 +1042,11 @@
     y = belowStart;
     below.forEach(function (t) { drawTrack(svg, t, y + TRACK_GAP, false, view); y += t.height + TRACK_GAP; });
     drawSites(svg, visibleSites(view), geneY, geneY + GENE_H + NAME_H);
+    if (jxOn) {
+      drawJunctions(svg, view, jxY);
+      const jl = el("text", { x: X0 - 6, y: jxY + jxHeight() / 2 + 3, "text-anchor": "end", class: "tracklabel" }, pin);
+      jl.textContent = "intergenic";
+    }
     // Drawn last so they sit on top; pinned, so they stay put while the rest slides.
     svg.appendChild(pin);
     drawKey(pin, triTop, selfY);
@@ -822,6 +1055,11 @@
 
     renderComparisons(view, wide, vx);
     if (!wide) { const hb = document.querySelector("#nav button:hover, #nav button:focus-visible"); if (hb) navTarget(hb, true); }
+  }
+
+  function updateOptionsCount() {
+    const nc = changedOptions();
+    document.getElementById("options-btn").textContent = "Display options" + (nc ? " (" + nc + " changed)" : "");
   }
 
   // ---- Comparison rows ------------------------------------------------------
@@ -950,7 +1188,8 @@
   function drawKey(svg, top, bottom) {
     const x = X0 + 30, w = 220, h = 10, y = top + 22;
     const cap = el("text", { x: x, y: y - 6, fill: "#fff", "font-size": 11, "font-weight": "bold" }, svg);
-    cap.textContent = "Pearson r";
+    cap.textContent = residMode() ? "Correlation vs typical" : "Pearson r";
+    if (residMode()) { const tt = el("title", {}, cap); tt.textContent = "r minus the median r of pairs at the same spacing (genes apart, orientation and, for neighbors, gap)"; }
     const n = corrSet.samples ? ", " + corrSet.samples.toLocaleString() + " samples" : "";
     const sub = el("tspan", { fill: "#bbb", "font-weight": "normal", "font-size": 10 }, cap);
     sub.textContent = "  " + (corrSet.name || "") + n;
@@ -963,7 +1202,9 @@
     for (let v = Math.ceil(dom[0] * 5 - 1e-9) / 5; v <= dom[1] + 1e-9; v += 0.2) {
       el("line", { x1: xr(v), x2: xr(v), y1: y + h, y2: y + h + 3, stroke: "#bbb" }, svg);
     }
-    const labels = [[dom[0], (dom[0] > -1 ? "≤ " : "") + String(dom[0]).replace("-", "−")], [0, "0"], [0.5, "0.5"], [dom[1], String(dom[1])]];
+    const labels = residMode()
+      ? [[dom[0], "lower"], [0, "typical"], [dom[1], "higher"]]
+      : [[dom[0], (dom[0] > -1 ? "≤ " : "") + String(dom[0]).replace("-", "−")], [0, "0"], [0.5, "0.5"], [dom[1], String(dom[1])]];
     labels.forEach(function (l) {
       const t = el("text", { x: xr(l[0]), y: y + h + 14, "text-anchor": "middle", "font-size": 10, fill: "#fff" }, svg);
       t.textContent = l[1];
@@ -973,6 +1214,12 @@
     el("rect", { x: x, y: y + h + 22, width: 16, height: 10, fill: "url(#nodata)" }, svg);
     const nd = el("text", { x: x + 22, y: y + h + 31, "font-size": 10, fill: "#fff" }, svg);
     nd.textContent = "no expression data";
+    if (state.simMark && similar.size) {
+      el("rect", { x: x + 120, y: y + h + 22, width: 16, height: 10, fill: "#8a8a8a" }, svg);
+      el("rect", { x: x + 120, y: y + h + 22, width: 16, height: 10, fill: "url(#similar)" }, svg);
+      const sm = el("text", { x: x + 142, y: y + h + 31, "font-size": 10, fill: "#fff" }, svg);
+      sm.textContent = "similar sequence: r may be technical";
+    }
 
   }
 
@@ -1030,6 +1277,16 @@
     end: '<path d="M4 6h16M12 6v14" stroke="#b2182b" stroke-width="2.6" stroke-linecap="round"/>',
     antisense: '<path d="M3 9h15l-3-3" fill="none" stroke="#666" stroke-width="2" stroke-linecap="round"/><path d="M21 16H6l3 3" fill="none" stroke="#b2182b" stroke-width="2" stroke-linecap="round"/>',
     flask: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3" fill="#fff" stroke="#666" stroke-width="1.5" stroke-linejoin="round"/><path d="M7.5 15h9l2 4H5.5z" fill="#7bccc4"/>',
+    diamond: '<path d="M12 3l8 9-8 9-8-9z" fill="#ff8000" stroke="#555" stroke-width="0.8"/>',
+    resid: '<path d="M7 4l6 7-6 7-6-7z" fill="#762a83"/><path d="M17 6l6 7-6 7-6-7z" fill="#1b7837"/><path d="M12 9l4 4-4 4-4-4z" fill="#f7f7f7" stroke="#999" stroke-width="0.6"/>',
+    junction: '<path d="M1 9h8l2 3-2 3H1zM13 9h8l2 3-2 3h-8z" fill="#9ecae1" stroke="#666" stroke-width="0.6"/><path d="M12 22v-4" stroke="#555" stroke-width="1.5"/><circle cx="12" cy="4" r="2.4" fill="#1a7a34"/>',
+    jstart: '<path d="M2 20V11h5" fill="none" stroke="#0f766e" stroke-width="2"/><path d="M7 7l4 4-4 4z" fill="#0f766e"/><path d="M13 20V11h5" fill="none" stroke="#0f766e" stroke-width="2"/><path d="M18 7l4 4-4 4" fill="none" stroke="#0f766e" stroke-width="1.6"/>',
+    jantisense: '<path d="M19 5v9H9" fill="none" stroke="#7b3294" stroke-width="2"/><path d="M9 10l-5 4 5 4z" fill="#7b3294"/>',
+    jterm: '<path d="M12 21v-9" stroke="#374151" stroke-width="2"/><circle cx="12" cy="7.5" r="4.5" fill="none" stroke="#374151" stroke-width="2"/>',
+    jrt: '<rect x="8" y="3" width="8" height="18" fill="#e5e7eb" stroke="#94a3b8"/><rect x="9" y="11" width="6" height="9" fill="#2b6cb0"/>',
+    check: '<circle cx="12" cy="12" r="9" fill="#fff" stroke="#777" stroke-width="1.5"/><path d="M7.5 12.5l3 3 6-7" fill="none" stroke="#1a7a34" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+    similar: '<path d="M12 3l8 9-8 9-8-9z" fill="#8a8a8a" stroke="#555" stroke-width="0.8"/><path d="M8 12l4-4M8 16l8-8M12 16l4-4" stroke="#fff" stroke-width="1.2"/>',
+    stars: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z" fill="#fdd835" stroke="#8d6e00" stroke-width="0.8"/>',
     reset: '<path d="M5 12a7 7 0 1 0 2-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M4 3v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
     link: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
   };
@@ -1114,7 +1371,15 @@
       }), (sets.find(function (d) { return d.key === state.dataset; }) || sets.find(function (d) { return d.key === D.correlations.default; }) || sets[0]).key,
       function (v) { state.dataset = v; });
     }
-    cards(section(body, "Colors", "palette", true), "opt-ramp", [
+    const dia = section(body, "Diamonds show", "diamond", true);
+    cards(dia, "opt-color", [
+      { value: "r", label: "Correlation r", sub: "as measured", icon: icon("diamond", 22) },
+      { value: "resid", label: "Correlation vs typical", sub: "r minus median r at that spacing", icon: icon("resid", 22) },
+    ], state.color, function (v) { state.color = v; }, true);
+    if (similar.size) toggle(dia, "Hatch pairs with similar sequence (r may be technical)", state.simMark, function (v) { state.simMark = v; }, "similar", null,
+      "Gene pairs that share long stretches of DNA: array probes cross-hybridize and reads map to both genes. Their hover text always says so.");
+    const colSec = section(body, "Colors", "palette", true);
+    cards(colSec, "opt-ramp", [
       { value: "original", label: "Original", sub: "rainbow, as in 2007", icon: rampSwatch("original") },
       { value: "diverging", label: "Color-blind safe", sub: "blue–white–red", icon: rampSwatch("diverging") },
     ], state.ramp, function (v) { state.ramp = v; });
@@ -1134,7 +1399,7 @@
     toggle(rel, "Flip rows to match the reference's direction", state.flip, function (v) { state.flip = v; }, null, null,
       "Reverse a comparison row when its region lies on the opposite strand");
     if (D.site_sets.length) {
-      const sites = section(body, "Promoters and terminators", "flask", true);
+      const sites = section(body, "Promoters and terminators (mapped sites)", "flask", true);
       const note = document.createElement("p"); note.className = "sub-note";
       note.textContent = "Off by default: they are dense. Turn on a map, then choose which marks to show.";
       sites.appendChild(note);
@@ -1150,6 +1415,21 @@
         Array.from(siteConditions).sort().forEach(function (c) { toggle(right, c, state.conds.has(c), setToggle(state.conds, c)); });
       }
     }
+    if (jxFeatures.length) {
+      const jx = section(body, "Junction features (strip between genes)", "junction", true);
+      const note = document.createElement("p"); note.className = "sub-note";
+      note.textContent = "A summary of each junction between neighbors on the same strand, drawn in a band under the genes. Hover a checkbox for its definition and source.";
+      jx.appendChild(note);
+      const cols = document.createElement("div"); cols.className = "two"; jx.appendChild(cols);
+      const left = document.createElement("div"), right = document.createElement("div");
+      cols.appendChild(left); cols.appendChild(right);
+      const JX_TOG = { start: ["TSS before the next gene (solid head = leaderless)", "jstart"], antisense: ["Antisense TSS in the gap", "jantisense"],
+        terminator: ["Hairpin prediction (ViennaRNA)", "jterm"], readthrough: ["SEnd-seq readthrough (share of transcripts continuing)", "jrt"] };
+      jxFeatures.forEach(function (f, n) { toggle(n < 2 ? left : right, JX_TOG[f][0], state.jx.has(f), setToggle(state.jx, f), JX_TOG[f][1], null, JX.sources[f] || ""); });
+    }
+    const sc = section(body, "Scatter plots", "stars", true);
+    toggle(sc, "Test whether a condition class differs from the rest (exploratory)", state.ctest, function (v) { state.ctest = v; }, "stars", null,
+      "Genome-wide, no condition class changes coupling more than chance would, and the per-pair test has little power: a star is a lead, not a finding.");
     const act = document.createElement("div");
     act.className = "row-actions";
     const reset = document.createElement("button");
@@ -1181,6 +1461,8 @@
         return "<li>" + esc(s.name) + ": " + esc(s.source || "") + (s.url ? " <a href='" + esc(s.url) + "' target='_blank' rel='noopener'>PubMed</a>" : "") + "</li>";
       }).join("") + "</ul>" : "") +
       (D.site_sets.length ? "<h3>Transcript sites</h3>" + list(D.site_sets.map(function (s) { return s.name + ": " + (s.source || "") + " (coordinates on " + (s.genome_version || "?") + ")"; })) : "") +
+      (JX ? "<h3>Junction features</h3>" + list(jxFeatures.map(function (f) { return JX_NAME[f] + ": " + (JX.sources[f] || ""); })) : "") +
+      (geneTables.length ? "<h3>Gene tables</h3>" + list(geneTables.map(function (t) { return t.name + ": " + (t.source || ""); })) : "") +
       ((meta.citations || []).length ? "<h3>Citations</h3>" + list(meta.citations) : "") +
       "<details><summary>Build details and input files</summary><p>Built " + esc(meta.built) +
       " with Operon Correlation Browser " + esc(meta.tool_version) + ".</p>" + list(meta.inputs || []) + "</details>";
@@ -1271,7 +1553,9 @@
 
   const dlg = document.getElementById("scatter");
   let opener = null;
-  function openScatter(ga, gb, r, from) {
+  let scatterSim;
+  function openScatter(ga, gb, r, from, sim) {
+    scatterSim = sim;
     const set = corrSet;
     if (!set.scatter) return;
     opener = from || document.activeElement;
@@ -1366,7 +1650,7 @@
   function vsRest(t) {
     if (!t) return "<span class='num vs'>&ndash;</span>";
     const sig = stars(t.q);
-    if (!sig) return "<span class='num vs dim'>ns</span>";
+    if (!sig) return "<span class='num vs'></span>";
     return "<span class='num vs " + (t.d > 0 ? "up" : "down") + "'>" + (t.d > 0 ? "\u25b2" : "\u25bc") + sig + "</span>";
   }
   function stars(q) { return q < 0.001 ? "***" : q < 0.01 ? "**" : q < 0.05 ? "*" : ""; }
@@ -1380,6 +1664,7 @@
     }
     body.innerHTML = "";
     const selected = new Set();
+    const flagged = new Map((set.flagged || []).map(function (f) { return [f.series, f.reason]; }));
     const colors = categoryColors(meta.categories);
     const W = 460, H = 460, M = 50;
     const ok = function (i) { return !isNaN(x[i]) && !isNaN(y[i]); };
@@ -1407,7 +1692,7 @@
     const drawOrder = rows.map(function (row) { return row.k; });
     let seed = 0;
     (ga.id + "|" + gb.id).split("").forEach(function (ch) { seed = (seed * 31 + ch.charCodeAt(0)) | 0; });
-    const drv = driverTest(x, y, ok, meta, seed);
+    const drv = state.ctest ? driverTest(x, y, ok, meta, seed) : null;
     rows.forEach(function (row) { row.t = drv ? drv.classes.get(row.k) : null; });
 
     function draw() {
@@ -1448,7 +1733,9 @@
       const t = e.target;
       if (t.tagName !== "circle") { hideTip(); return; }
       const i = +t.dataset.i;
+      const fl = flagged.get(meta.gse[i]);
       showTip(e, "<b>" + esc(meta.ids[i]) + "</b> " + esc(meta.gse[i] || "") + "<br>" + esc(meta.title[i] || "") +
+        (fl ? "<br><span class='warn'>Flagged series: " + esc(fl) + "</span>" : "") +
         "<br><span class='dim'>" + esc(meta.categories[meta.category[i]]) + "</span><br>" +
         esc(ga.id) + ": " + x[i].toFixed(2) + ", " + esc(gb.id) + ": " + y[i].toFixed(2));
     });
@@ -1465,7 +1752,8 @@
       const t = el("text", { x: fx(v), y: 11, "text-anchor": "middle", "font-size": 9, fill: "#767676" }, axis);
       t.textContent = v;
     });
-    head.innerHTML = "<span></span><span>Condition class</span><span class='num'>n</span><span class='num'>r</span><span class='num' title='Class r compared with r in all other samples; block permutation test, BH-adjusted'>vs rest</span>";
+    head.innerHTML = "<span></span><span>Condition class</span><span class='num'>n</span><span class='num'>r</span>" +
+      (drv ? "<span class='num' title='Class r compared with r in all other samples; block permutation test, BH-adjusted'>vs rest</span>" : "<span></span>");
     head.appendChild(axis);
     if (drv) {
       const sum = document.createElement("div"); sum.className = "drivers";
@@ -1484,10 +1772,10 @@
         if (up.length > 1) items.push("Also stronger in: " + names(up.slice(1)));
         if (down.length) items.push("Weaker in: " + names(down));
       } else if (down.length) {
-        sum.innerHTML = "<b>No class is stronger than the rest</b> <span class='dim'>(exploratory)</span>";
+        sum.innerHTML = "<b>No class is stronger at q &lt; 0.05</b> <span class='dim'>(exploratory)</span>";
         items.push("Weaker in: " + names(down));
       } else {
-        sum.innerHTML = "<b>No condition class differs from the rest</b> for this pair";
+        sum.innerHTML = "<b>No class passes q &lt; 0.05</b> <span class='dim'>(exploratory; not the same as no difference)</span>";
       }
       if (items.length) sum.innerHTML += "<ul>" + items.map(function (t) { return "<li>" + t + "</li>"; }).join("") + "</ul>";
       legend.appendChild(sum);
@@ -1502,7 +1790,7 @@
       item.title = row.ci ? "r = " + row.r.toFixed(2) + ", 95% interval " + row.ci[0].toFixed(2) + " to " + row.ci[1].toFixed(2) : "too few samples";
       item.innerHTML = "<span class='sw' style='background:" + colors[row.k] + "'></span>" +
         "<span class='nm'>" + esc(row.name) + "</span><span class='num'>" + row.n + "</span><span class='num'>" +
-        (row.r === null ? "&ndash;" : row.r.toFixed(2)) + "</span>" + vsRest(row.t);
+        (row.r === null ? "&ndash;" : row.r.toFixed(2)) + "</span>" + (drv ? vsRest(row.t) : "<span></span>");
       if (row.t) {
         item.title += "\nTypical within-series r: " + row.t.rBlocks.toFixed(2) + " in this class (" + row.t.blocks + " series) vs " + row.t.rRest.toFixed(2) +
           " in other series; permutation p = " + row.t.p.toPrecision(2) + ", BH q = " + row.t.q.toPrecision(2) +
@@ -1539,7 +1827,7 @@
       li("Bars: 95% interval of r; dashed line: r over all samples") +
       li("Grey rows: fewer than 20 samples, so wide intervals") +
       (drv ? li("<b>\u25b2/\u25bc vs rest</b>: class r higher or lower than in the other samples") +
-        li("<b>*</b> q &lt; 0.05, <b>**</b> &lt; 0.01, <b>***</b> &lt; 0.001; ns: not significant") : "") +
+        li("<b>*</b> q &lt; 0.05, <b>**</b> &lt; 0.01, <b>***</b> &lt; 0.001; blank: not significant; &ndash;: too few samples to test") : "") +
       "</ul>";
     if (drv) {
       keyHtml += "<details class='method'><summary>How the vs-rest test works</summary><ul class='key'>" +
@@ -1548,8 +1836,25 @@
         li("Exploratory: about 1 random gene pair in 20 gets a star, so a star is a lead to check, not a finding") +
         "</ul></details>";
     }
+    const warn = [];
+    if (scatterSim !== undefined) warn.push(similarText(scatterSim));
+    if (flagged.size) {
+      const inPlot = new Map();
+      for (let i = 0; i < x.length; i++) if (ok(i) && flagged.has(meta.gse[i])) inPlot.set(meta.gse[i], (inPlot.get(meta.gse[i]) || 0) + 1);
+      if (inPlot.size) warn.push("Flagged series: " + Array.from(inPlot.keys()).map(function (g) {
+        return "<span title='" + esc(flagged.get(g)) + "'>" + esc(g) + " (" + inPlot.get(g) + " samples)</span>"; }).join(", ") +
+        ". In these series, reads appear to be shared between overlapping genes, so values for genes that overlap a neighbor may be inflated.");
+    }
+    if (warn.length) keyHtml = "<ul class='key warn-list'>" + warn.map(li).join("") + "</ul>" + keyHtml;
     keyHtml += "<p class='source dim'>Source: " + esc(set.source || set.name) + "</p>";
     note.innerHTML = keyHtml;
+    const ctl = document.createElement("label"); ctl.className = "tog ctest-tog";
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = state.ctest;
+    cb.addEventListener("change", function () { state.ctest = cb.checked; writeHash(false); renderOptions(); updateOptionsCount(); drawScatter(set, ga, gb, x, y, err); });
+    ctl.appendChild(cb);
+    ctl.appendChild(document.createTextNode(" Test whether a condition class differs from the rest (exploratory; applies to all scatter plots)"));
+    ctl.title = "Genome-wide, no condition class changes coupling more than chance would, and this per-pair test has little power; treat a star as a lead to check, not a finding.";
+    note.insertBefore(ctl, note.firstChild);
     draw();
   }
   dlg.addEventListener("close", function () {
@@ -1617,6 +1922,7 @@
         ", " + (refGene.strand === "+" ? "forward" : "reverse") + " strand"));
       body.appendChild(acts);
       body.appendChild(cluesBox(rows));
+      geneTables.forEach(function (t) { const box = geneTableBox(t, refGene); if (box) body.appendChild(box); });
     }
     body.appendChild(architectures(rows));
     const note = document.createElement("p"); note.className = "gene-note";
@@ -1654,6 +1960,19 @@
     if (!items.length) return document.createElement("span");
     box.className = "clues";
     box.innerHTML = "<b>" + esc(g.id) + " is annotated as “" + esc(g.product || "no product") + "”. Clues to its function:</b><ul><li>" + items.join("</li><li>") + "</li></ul>";
+    return box;
+  }
+
+  /** A per-gene table from the build (e.g. essentiality calls), with its optional note. */
+  function geneTableBox(t, g) {
+    const row = t.rows[g.id];
+    if (!row) return null;
+    const box = document.createElement("div"); box.className = "gene-table";
+    const cells = t.columns.map(function (c, k) { return row[k] ? "<span class='gt-k'>" + esc(c) + "</span><span class='gt-v'>" + esc(minus(row[k])) + "</span>" : ""; }).join("");
+    const note = row.length > t.columns.length ? row[t.columns.length] : "";
+    box.innerHTML = "<div class='gt-h'>" + esc(t.name) + (t.url ? " <a href='" + esc(t.url) + "' target='_blank' rel='noopener'>source</a>" : "") + "</div>" +
+      "<div class='gt-grid'>" + cells + "</div>" + (note ? "<p class='gt-note'>" + esc(note) + "</p>" : "") +
+      (t.source ? "<p class='gt-src dim'>" + esc(t.source) + "</p>" : "");
     return box;
   }
 

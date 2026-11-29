@@ -277,3 +277,41 @@ def test_build_with_site_sets(tmp_path, gbk):
     ]  # unversioned accession matched, unknown dropped
     assert sites[0]["replicon"] == rep and sites[0]["score"] == 3.5 and "class" not in sites[1]
     assert data["site_sets"][0]["url"].endswith("/24268774/")
+
+
+def test_build_with_junctions_gene_tables_and_flags(tmp_path, gbk):
+    (tmp_path / "orth.tsv").write_text("reference\tother\n")
+    extra = "orthology: {table: orth.tsv}\n"
+    cfg = _config(tmp_path, gbk, extra)
+    assert main(["build", str(cfg), "--stage", "ingest"]) == 0
+    from ocb.config import load_config as _lc
+
+    c = _lc(cfg)
+    genes = read_tables(c.work_dir, c.reference.key)[0].genes
+    a, b = genes[0].id, genes[1].id
+    (tmp_path / "j.tsv").write_text(
+        "# comment\nupstream\tdownstream\tstart\tantisense\tterminator\tterminator_mfe\treadthrough\treadthrough_n\n"
+        f"{a}\t{b}\tleaderless\t1\tcanonical\t-14.2\t0.25\t40\n"
+        "NOPE\tNOPE2\tnone\t0\tnone\t\t\t\n"
+    )
+    (tmp_path / "g.tsv").write_text(f"gene\tcall\tnote\n{a}\tessential\tsee this\n{b}\t\t\n")
+    cfg.write_text(
+        cfg.read_text()
+        + "junctions: {file: j.tsv, redistribute: false, sources: {start: S}}\n"
+        + "gene_tables:\n  - {key: ess, name: Ess, file: g.tsv, columns: {call: Call}}\n"
+    )
+    assert main(["build", str(cfg)]) == 0
+    js = (tmp_path / "site" / "data.js").read_text()
+    data = json.loads(js[js.index("{") : js.rindex("}") + 1])
+    j = data["junctions"]
+    assert j["features"] == ["start", "antisense", "terminator", "readthrough"]
+    assert j["rows"] == {
+        f"{a}|{b}": {"s": "leaderless", "a": 1, "t": "canonical", "tm": -14.2, "rt": 0.25, "rn": 40}
+    }
+    assert j["sources"] == {"start": "S"}
+    t = data["gene_tables"][0]
+    assert t["columns"] == ["Call"] and t["rows"] == {a: ["essential", "see this"]}
+    assert isinstance(data["similar_pairs"], list)
+    assert main(["build", str(cfg), "--stage", "bundle", "--public"]) == 0
+    js = (tmp_path / "site" / "data.js").read_text()
+    assert json.loads(js[js.index("{") : js.rindex("}") + 1])["junctions"] is None

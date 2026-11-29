@@ -349,6 +349,9 @@ def make_synthetic(seed: int = 7) -> dict:
         },
         "operon_sets": _operon_sets(rng, ref_genes, operons),
         "annotation": _annotation(rng, ref_genes, comparisons, orthologs),
+        "similar_pairs": _similar_pairs(ref_genes),
+        "junctions": _junctions(rng, ref_genes),
+        "gene_tables": _gene_tables(ref_genes),
         "site_sets": [
             {
                 "key": "tss",
@@ -366,6 +369,63 @@ def make_synthetic(seed: int = 7) -> dict:
             },
         ],  # fmt: skip
     }
+
+
+def _similar_pairs(ref_genes):
+    """One planted pair of near-copies: genes 67 and 70 (SYN0068 and SYN0071)."""
+    return [[0, 67, 70, 0.62]] if len(ref_genes) > 70 else []
+
+
+def _junctions(rng, ref_genes):
+    """Random features at every same-strand junction (the strip is drawn only where present)."""
+    rows = {}
+    for a, b in zip(ref_genes, ref_genes[1:], strict=False):
+        if a["strand"] != b["strand"]:
+            continue
+        up, down = (a, b) if a["strand"] == "+" else (b, a)
+        rec = {}
+        u = rng.random()
+        if u < 0.3:
+            rec["s"] = "leaderless" if u < 0.1 else "leadered"
+        if rng.random() < 0.2:
+            rec["a"] = 1
+        if rng.random() < 0.3:
+            rec["t"] = "canonical"
+            rec["tm"] = round(float(-10 - 10 * rng.random()), 1)
+        rec["rt"] = round(float(rng.random()), 3)
+        rec["rn"] = int(rng.integers(5, 400))
+        rows[up["id"] + "|" + down["id"]] = rec
+    return {
+        "name": "Junction features",
+        "source": "Synthetic",
+        "features": ["start", "antisense", "terminator", "readthrough"],
+        "sources": {
+            "start": "synthetic",
+            "antisense": "synthetic",
+            "terminator": "synthetic",
+            "readthrough": "synthetic",
+        },
+        "readthrough_min_n": 20,
+        "rows": rows,
+    }
+
+
+def _gene_tables(ref_genes):
+    rows = {
+        g["id"]: ["non-essential" if i % 3 else "essential", f"{-i / 50:.2f}"]
+        for i, g in enumerate(ref_genes)
+    }
+    rows["SYN0068"] = ["non-essential", "-4.00", "Possible polar effect: synthetic note"]
+    return [
+        {
+            "key": "ess",
+            "name": "Essentiality",
+            "source": "Synthetic calls",
+            "url": None,
+            "columns": ["TnSeq", "Vulnerability"],
+            "rows": rows,
+        }
+    ]
 
 
 def _annotation(rng, ref_genes, comparisons, orthologs):

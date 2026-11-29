@@ -74,7 +74,7 @@ The sections below explain [what the picture shows](#reading-the-picture) and [w
 
 - **The triangle** is a heat map of co-expression. Each diamond is the Pearson correlation between the two genes at the ends of its diagonals, measured across every sample in the expression data. Diamonds along the bottom compare next-door neighbors; higher rows compare genes further apart. Red means the two genes rise and fall together; blue means they move in opposite directions. The switch in its top right corner chooses the expression data: in the tuberculosis browser, microarrays, RNA-seq or both combined.
 - **The gene row** shows the reference genome in order, with gene symbols underneath. Arrows point in the direction of transcription.
-- **Operon bars** under the genes show published operon predictions, one row per publication. Each label links to its PubMed entry.
+- **Operon bars** under the genes show published operon predictions, one row per publication, newest first. Each label links to its PubMed entry.
 - **Related genomes** appear below. A gene with the same color as a reference gene is its ortholog (the same gene in another species). Black genes have no ortholog among the genes in view. Rows whose region lies on the opposite strand are flipped so they read in the same direction as the reference.
 
 Interacting with the browser:
@@ -82,15 +82,18 @@ Interacting with the browser:
 - **Navigate** with the arrow buttons (1, 5 or 10 genes; hovering one makes its target gene blink), the search box (locus tag, gene name or product words such as "ATP synthase", with suggestions as you type), the keyboard (`[` `]` `{` `}`, `/` to search), or by clicking any gene to center it. Every view has its own link.
 - **Click a diamond** for a scatter plot of the two genes across all samples, colored by experimental condition (below).
 - **Click the center gene** for its protein domains next to those of its orthologs, with links to AlphaFold predicted structures (below).
-- **Display options** switch the expression data and the color scale (including a color-blind safe one), choose operon tracks and where their bars go, and turn on transcription start sites and 3' ends where a data set has them.
+- **Display options** switch the expression data and the color scale (including a color-blind safe one), choose operon tracks and where their bars go, and turn on transcription start sites and 3' ends where a data set has them. Everything below is off by default, so the default picture stays as it was:
+  - **Unexpected coupling** colors each diamond by how far its r lies above or below the genome-wide typical r for pairs with the same spacing (genes apart, orientation and, for neighbors, the gap in bp). Neighbors that are less coupled than their spacing predicts may be separated by a promoter or terminator.
+  - **Junction features** add a strip under the genes with one mark per junction between same-strand neighbors: a start site at the downstream gene (filled arrowhead when the transcript is leaderless), an antisense start running back across the junction, a predicted terminator hairpin, and the share of RNA molecules that read through. Hover a mark for its values and sources.
+  - **Data checks** hatch diamonds whose two genes share long stretches of DNA sequence; their correlation is partly technical, because array probes cross-hybridize and RNA-seq reads map to both copies. The hover text warns about these pairs whether or not the hatching is on.
 
 ### Which experiments drive a correlation?
 
 ![Scatter plot of fhaB against fhaA, colored by condition class](docs/images/scatter_2026-11-28.png)
 
-A correlation summarizes many experiments, and it can come mostly from one kind of condition. Clicking a diamond opens every sample as a point, colored by condition class (hypoxia, drugs, starvation and so on), with the correlation within each class on the right. A test then asks whether any class differs from the rest. Each experiment series contributes one vote per class, because samples within a series are not independent, and the class labels are shuffled 2,000 times to see how often a difference this large arises by chance. Classes that stand out get a ▲ or ▼ with stars; the line at the top names the strongest. In the example, fhaB and fhaA are only weakly correlated overall (r = 0.31), and the pair correlates more strongly within drug-treatment experiments.
+A correlation summarizes many experiments, and it can come mostly from one kind of condition. Clicking a diamond opens every sample as a point, colored by condition class (hypoxia, drugs, starvation and so on), with the correlation within each class on the right. An optional test, turned on with the checkbox in the dialog, then asks whether any class differs from the rest. Each experiment series contributes one vote per class, because samples within a series are not independent, and the class labels are shuffled 2,000 times to see how often a difference this large arises by chance. Classes that stand out get a ▲ or ▼ with stars; the line at the top names the strongest. In the example, fhaB and fhaA are only weakly correlated overall (r = 0.31), and the pair correlates more strongly within drug-treatment experiments.
 
-Treat the stars as leads, not findings. They correct only across the classes of the pair on screen, and browsing many pairs turns up chance hits: about 1 random gene pair in 20 gets a star. Scanning all 3,905 neighboring pairs in the tuberculosis microarray data, no condition-specific difference survives genome-wide correction, fhaB and fhaA included.
+Treat the stars as leads, not findings. They correct only across the classes of the pair on screen, and browsing many pairs turns up chance hits: about 1 random gene pair in 20 gets a star. Scanning all 3,905 neighboring pairs in the tuberculosis microarray data, no condition-specific difference survives genome-wide correction, fhaB and fhaA included, and the RNA-seq data give the same answer. These tests have limited power: for the largest condition classes, a shift smaller than about 0.15 in correlation would probably go undetected, and for small classes the limit is several times larger. The result rules out large condition-specific effects, not all of them. The test is therefore off by default. The scatter key also names any experiment series flagged for a technical problem, such as RNA-seq series in which reads are shared between overlapping genes.
 
 ### What does a hypothetical protein do?
 
@@ -131,6 +134,11 @@ This writes `my_genome/config.yaml`, a commented template, and an empty `my_geno
 | Condition classes (optional) | Tab-separated: `sample`, `category` | Drives the scatter-plot colors and the driver test |
 | Operon predictions (optional) | Tab-separated: `gene`, `operon`, optional `condition` | Published supplements, or your own |
 | Start sites and 3' ends (optional) | Tab-separated: `replicon`, `position`, `strand`, `type` (`start` or `end`), optional `class`, `condition`, `score` | dRNA-seq, Term-seq or similar |
+| Junction features (optional) | Tab-separated: `upstream`, `downstream` (gene IDs), and any of `start` (`none`, `leadered`, `leaderless`), `antisense` (0/1), `terminator` (`none`, `noncanonical`, `canonical`) with `terminator_mfe`, `readthrough` (0 to 1) with `readthrough_n`; `junctions:` in the config | Your own site maps and terminator predictions; see `examples/tuberculosis/build_extras.py` |
+| Per-gene tables (optional) | Tab-separated: `gene`, then the columns listed under `columns:`, optional `note`; shown in the gene dialog (`gene_tables:` in the config) | Essentiality screens or any other per-gene calls |
+| Flagged series (optional) | Tab-separated: `series`, `reason`; `flagged_series:` under an expression data set | Your own quality checks |
+
+Gene pairs that share long stretches of DNA sequence are found automatically from the reference genome (at least 20% of the shorter gene's 25-mers, not counting any physical overlap); `similar_pairs: false` in the config turns this off.
 
 Gene IDs in the expression matrix must match the reference genome's locus tags; gene names and other qualifiers listed in `id_qualifiers` also match. `ocb validate` reports the match rate.
 
@@ -191,6 +199,7 @@ ocb build config.yaml --public --output site_public
 | `python -I build_expression_rnaseq.py` | The same for processed RNA-seq tables in GEO, then the combined microarray + RNA-seq set | 450 MB |
 | `python -I fetch_operons.py` | Published operon maps (needs DIAMOND to map one set's CDC1551 locus tags) | small |
 | `python -I fetch_sites.py` | Published transcription start sites and 3' ends | small |
+| `python -I build_extras.py` | Junction features from the site maps (start-site class, antisense starts); with `--analysis DIR`, also terminator calls, SEnd-seq readthrough, essentiality calls and flagged RNA-seq series from per-junction and per-gene tables of the follow-up analysis | |
 | `ocb build config.yaml` | Orthologs, Pfam/COG domains (about 1 GB of databases, once), AlphaFold links, correlations; writes `site/` | 1 GB |
 
 `python -I check_expression_null.py` is an optional check that operon-like neighbors correlate more than chance in each compendium. `python -I package_release.py` packages the processed data and the public site for a release.
@@ -210,7 +219,7 @@ Each [release](https://github.com/BrianKWeiner/operon-correlation-browser/releas
 
 | Release file | Contents |
 |---|---|
-| `ocb-tuberculosis-data.zip` (130 MB) | Everything `config.yaml` reads, at the paths it expects: the six genomes; the microarray, RNA-seq and combined expression matrices (genes × GEO samples, log2, as deposited and not normalized across series); per-sample and per-series tables recording strain, value type, transform and the reason for every rejection; condition classes; the Roback 2007 and Uplekar 2013 operon maps; the Cortes 2013, D'Halluin 2023 and Ju 2024 start and 3' end maps; and the gene, ortholog, Pfam, COG and AlphaFold tables. Includes `DATA_README.txt` and SHA256 checksums. |
+| `ocb-tuberculosis-data.zip` (130 MB) | Everything `config.yaml` reads, at the paths it expects: the six genomes; the microarray, RNA-seq and combined expression matrices (genes × GEO samples, log2, as deposited and not normalized across series); per-sample and per-series tables recording strain, value type, transform and the reason for every rejection; condition classes; the Roback 2007 and Uplekar 2013 operon maps; the Cortes 2013, D'Halluin 2023 and Ju 2024 start and 3' end maps; the junction features, essentiality calls and flagged RNA-seq series; and the gene, ortholog, Pfam, COG and AlphaFold tables. Includes `DATA_README.txt` and SHA256 checksums. |
 | `ocb-tuberculosis-site.zip` (43 MB) | The finished public browser; `scripts/get_demo.sh` downloads and opens it. |
 
 The REMap operon maps are not included, because their supplement carries no reuse licence; a build from the release simply skips them, and `fetch_operons.py` downloads them for a local build. GEO data are public, and none of the series used carries an explicit reuse restriction. The operon maps keep their CC BY-NC license and the site maps their CC BY license. Cite the GEO series (listed with PubMed IDs in the `*_series.tsv` files) and the original publications when you use these data.
@@ -220,8 +229,10 @@ The REMap operon maps are not included, because their supplement carries no reus
 | Reference | *M. tuberculosis* H37Rv, NC_000962.3 |
 | Related genomes | *M. leprae* TN, *M. avium* 104, *M. smegmatis* MC2 155, *Rhodococcus* sp. RHA1, *Streptomyces avermitilis* MA-4680 |
 | Expression | Microarray: 3,170 public H37Rv samples from 130 GEO series (61 platforms, about 1,800 of them dual-dye), as deposited. RNA-seq: 2,231 samples from 123 GEO series, from the submitters' processed tables. Each z-scored within each series; the viewer switches between microarray, RNA-seq and both combined |
-| Operons | Roback et al. 2007 ([PMID 17652327](https://pubmed.ncbi.nlm.nih.gov/17652327/)); Uplekar et al. 2013 ([PMID 23222129](https://pubmed.ncbi.nlm.nih.gov/23222129/)); REMap, Pelly et al. 2016 ([PMID 27450008](https://pubmed.ncbi.nlm.nih.gov/27450008/)), local builds only because its data carry no reuse licence |
+| Operons | REMap, Pelly et al. 2016 ([PMID 27450008](https://pubmed.ncbi.nlm.nih.gov/27450008/)), stationary then exponential phase, local builds only because its data carry no reuse licence; Uplekar et al. 2013 ([PMID 23222129](https://pubmed.ncbi.nlm.nih.gov/23222129/)); Roback et al. 2007 ([PMID 17652327](https://pubmed.ncbi.nlm.nih.gov/17652327/)) |
 | Start sites and 3' ends | Cortes et al. 2013 dRNA-seq ([PMID 24268774](https://pubmed.ncbi.nlm.nih.gov/24268774/)); D'Halluin et al. 2023 Term-seq ([PMID 37096044](https://pubmed.ncbi.nlm.nih.gov/37096044/)); Ju et al. 2024 SEnd-seq ([PMID 38418874](https://pubmed.ncbi.nlm.nih.gov/38418874/)) |
+| Junction features | Start-site class and antisense starts from the three site maps; terminator hairpins from a ViennaRNA scan of each junction (canonical: at least 10 kcal/mol followed by four or more U); readthrough from Ju et al. 2024 SEnd-seq molecules (GEO GSE211992, log phase) |
+| Essentiality | TnSeq, DeJesus et al. 2017 ([PMID 28096490](https://pubmed.ncbi.nlm.nih.gov/28096490/)); CRISPRi, Bosch et al. 2021 ([PMID 34297925](https://pubmed.ncbi.nlm.nih.gov/34297925/)); both CC BY 4.0 |
 | Domains | Pfam 39.0 (gathering thresholds) and COG via CDD 3.22; predicted structures from AlphaFold DB via UniProt |
 
 ## How it works

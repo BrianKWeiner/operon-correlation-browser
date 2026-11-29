@@ -254,3 +254,20 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
 .ds-ico { display: inline-flex; align-items: center; gap: 1px; line-height: 1; }
 .ds-plus { font-weight: bold; font-size: 12px; padding: 0 1px; color: inherit; }
 #ds-switch .ds-ico .ico { display: block; }
+
+/* Data checks, junction strip, per-gene tables */
+.warn { color: #8a4b00; }
+#tip .tip-list { margin: 2px 0 4px; padding-left: 16px; }
+.jxmark { cursor: default; }
+.scatter-notes .warn-list li { color: #8a4b00; }
+.scatter-notes .ctest-tog { display: flex; align-items: center; gap: 6px; font-size: 12px; margin: 0 0 6px; cursor: pointer; }
+.gene-table { border: 1px solid #d9dee7; border-radius: 3px; padding: 6px 10px; font-size: 12px; margin-bottom: 10px; background: #f8fafc; }
+.gene-table .gt-h { font-weight: bold; margin-bottom: 4px; }
+.gene-table .gt-h a { font-weight: normal; color: inherit; text-decoration: underline dotted; }
+.gene-table .gt-grid { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; }
+.gene-table .gt-k { color: var(--ink-3); }
+.gene-table .gt-note { margin: 6px 0 0; color: #8a4b00; }
+.gene-table .gt-src { margin: 4px 0 0; font-size: 11px; }
+.jxkey-t { font-size: 9.5px; fill: #444; }
+.jxmark:focus { outline: none; }
+.jxmark:focus .jxhit { stroke: #000; stroke-width: 1.5; }

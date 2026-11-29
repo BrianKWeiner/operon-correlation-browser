@@ -85,6 +85,7 @@ expression:
     min_group_size: 3
     min_shared_samples: 10
     categories: data/expression_rnaseq_categories.tsv
+    flagged_series: data/expression_rnaseq_flags.tsv   # from build_extras.py --analysis
     source: "Public M. tuberculosis H37Rv RNA-seq series from NCBI GEO: counts as log2(CPM+1), TPM/FPKM as log2(x+1), z-scored per gene within each series (operon-pair AUC 0.92)"
   - key: combined
     name: GEO microarray + RNA-seq
@@ -96,35 +97,37 @@ expression:
     min_group_size: 3
     min_shared_samples: 10
     categories: data/expression_combined_categories.tsv
+    flagged_series: data/expression_rnaseq_flags.tsv
     source: "Microarray and RNA-seq compendia side by side; each series z-scored separately, so platforms combine (operon-pair AUC 0.93)"
 
 # Published operon / transcription-unit maps, converted by fetch_operons.py (data/operons/).
-# Order: odd-numbered sets go below the gene row, even-numbered above (split layout).
+# Listed newest first, stationary phase before exponential; with "Below" placement the
+# tracks stack in this order (with "Split", every second set goes above the genes).
 operon_sets:
+  - key: remap_stat
+    redistribute: false   # REMap supplement carries no reuse licence
+    pmid: 27450008
+    name: REMap stationary
+    file: data/operons/remap2016.tsv
+    condition: stationary
+    source: "Pelly et al. 2016, REMap (RNA-seq, stationary phase). Derived data, not for redistribution."
   - key: remap_exp
     redistribute: false   # REMap supplement carries no reuse licence
     pmid: 27450008
-    name: REMap (exp)
+    name: REMap exponential
     file: data/operons/remap2016.tsv
     condition: exponential
     source: "Pelly et al. 2016, REMap (RNA-seq, exponential phase; CDC1551 tags mapped to H37Rv by protein identity). Derived data, not for redistribution."
-  - key: roback2007
-    pmid: 17652327
-    name: Roback 2007
-    file: data/operons/roback2007.tsv
-    source: "Roback et al. 2007, Nucleic Acids Res 35:5085 (model: gene spacing and co-expression). CC BY-NC."
   - key: uplekar2013
     pmid: 23222129
     name: Uplekar 2013
     file: data/operons/uplekar2013.tsv
     source: "Uplekar et al. 2013, Nucleic Acids Res 41:961 (RNA-seq with RNA polymerase/NusA ChIP-seq). CC BY-NC."
-  - key: remap_stat
-    redistribute: false   # REMap supplement carries no reuse licence
-    pmid: 27450008
-    name: REMap (stat)
-    file: data/operons/remap2016.tsv
-    condition: stationary
-    source: "Pelly et al. 2016, REMap (RNA-seq, stationary phase). Derived data, not for redistribution."
+  - key: roback2007
+    pmid: 17652327
+    name: Roback 2007
+    file: data/operons/roback2007.tsv
+    source: "Roback et al. 2007, Nucleic Acids Res 35:5085 (model: gene spacing and co-expression). CC BY-NC."
 
 # Pfam domains and COG categories for every genome (annotate stage; needs the
 # 'annotate' extra for pyhmmer and BLAST+ rpsblast). Downloads ~0.9 GB once to
@@ -156,3 +159,27 @@ site_sets:
     pmid: 38418874
     genome_version: "NC_000962.3 (lifted from NC_018143.2 by flanking sequence)"
     source: "Ju et al. 2024, Nature: SEnd-seq start sites and 3' ends, exponential. CC BY."
+
+# Per-junction features for the optional junction strip (Display options), built by
+# build_extras.py. Start-site and antisense columns come from the site maps above;
+# terminator calls and SEnd-seq readthrough from the follow-up analysis tables.
+junctions:
+  file: data/junctions/junctions.tsv
+  name: Junction features
+  readthrough_min_n: 20
+  sources:
+    start: "Sense start site at the downstream gene: leaderless within 3 nt of the start codon (Shell 2015, Ju 2024), leadered 4-300 nt upstream (Cortes 2013, Shell 2015, Ju 2024)"
+    antisense: "Antisense start site between the upstream gene's 3' end and 300 nt into the downstream gene (Cortes 2013, Shell 2015, Ju 2024)"
+    terminator: "ViennaRNA hairpin scan of the junction; canonical = hairpin with ΔG ≤ −10 kcal/mol followed by four or more U. Such hairpins are about as common inside genes, so one call means little alone; genome-wide, called junctions are less coupled and carry mapped 3' ends three times as often"
+    readthrough: "Share of SEnd-seq molecules from the upstream gene that continue past the downstream gene's start (Ju et al. 2024, GEO GSE211992, log phase)"
+
+# Per-gene tables shown in the gene dialog (built by build_extras.py --analysis).
+gene_tables:
+  - key: essentiality
+    name: "Essentiality in vitro (H37Rv, standard 7H9/7H10 media)"
+    file: data/genes/essentiality.tsv
+    columns:
+      tnseq: "TnSeq (DeJesus 2017)"
+      crispri: "CRISPRi (Bosch 2021)"
+      vulnerability: "CRISPRi vulnerability index (more negative = more vulnerable)"
+    source: "DeJesus et al. 2017, mBio 8:e02133-16 (TnSeq HMM calls; CC BY 4.0). Bosch et al. 2021, Cell 184:4579 (CRISPRi; CC BY 4.0)."

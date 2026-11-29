@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import csv
 import datetime as _dt
+import gzip
 import json
 import shutil
 from pathlib import Path
@@ -300,6 +301,191 @@ def _read_sites(cfg: Config, replicons: list[str], log=print, public: bool = Fal
     return out
 
 
+def _similar_pairs(cfg: Config, ref: list[Replicon], log=print) -> list[list]:
+    """Reference gene pairs near each other (within the widest view) that share long stretches
+    of DNA sequence, so that their expression correlation is partly technical: microarray probes
+    cross-hybridize and RNA-seq reads map to both copies.
+
+    A pair qualifies when at least `similar_pairs.min_shared` (0.2) of the shorter gene's distinct
+    25-mers (either strand) also occur in the other gene, not counting any stretch where the two
+    genes physically overlap. Among H37Rv neighbors 2 to 30 genes apart, such pairs have median r
+    0.45 (microarray) and 0.53 (RNA-seq) against 0.10 and 0.14 for all pairs.
+    Returned as [replicon index, gene index a, gene index b, shared fraction], a before b in
+    gene order (a pair across the origin of a circular replicon keeps its gene-order indices)."""
+    from Bio import SeqIO
+
+    opts = cfg.raw.get("similar_pairs")
+    if opts is False or (isinstance(opts, dict) and opts.get("enabled") is False):
+        return []
+    opts = opts if isinstance(opts, dict) else {}
+    k, cut = int(opts.get("kmer", 25)), float(opts.get("min_shared", 0.2))
+    seqs = {}
+    for path in cfg.reference.genbank:
+        opener = gzip.open if str(path).endswith(".gz") else open
+        with opener(path, "rt") as fh:
+            for rec in SeqIO.parse(fh, "genbank"):
+                try:
+                    seqs[rec.id] = str(rec.seq).upper()
+                except Exception:  # noqa: BLE001  (records without sequence)
+                    continue
+    comp = str.maketrans("ACGT", "TGCA")
+
+    def kmers(seq: str, lo: int, hi: int, skip: tuple[int, int] | None) -> set[str]:
+        s = seq[lo - 1 : hi]
+        rc = s.translate(comp)[::-1]
+        out = set()
+        for i in range(len(s) - k + 1):
+            if skip and lo + i + k - 1 >= skip[0] and lo + i <= skip[1]:
+                continue
+            out.add(min(s[i : i + k], rc[len(s) - k - i : len(s) - i]))
+        return out
+
+    span = cfg.max_genes_in_view - 1
+    out = []
+    for r, rep in enumerate(ref):
+        seq = seqs.get(rep.id)
+        if not seq:
+            continue
+        genes, n = rep.genes, len(rep.genes)
+        circular = rep.topology == "circular"
+        plain = [kmers(seq, g.start, g.end, None) if g.end - g.start + 1 >= k and g.end <= len(seq)
+                 else set() for g in genes]  # fmt: skip
+        for a in range(n):
+            if not plain[a]:
+                continue
+            for d in range(1, min(span, n - 1) + 1):
+                b = a + d
+                if b >= n:
+                    if not circular:
+                        break
+                    b -= n
+                if not plain[b] or not (plain[a] & plain[b]):
+                    continue
+                ga, gb = genes[a], genes[b]
+                ov = (max(ga.start, gb.start), min(ga.end, gb.end))
+                ka, kb = plain[a], plain[b]
+                if ov[0] <= ov[1]:  # physically overlapping: leave out the shared stretch
+                    ka = kmers(seq, ga.start, ga.end, ov)
+                    kb = kmers(seq, gb.start, gb.end, ov)
+                    if not ka or not kb:
+                        continue
+                frac = len(ka & kb) / min(len(ka), len(kb))
+                if frac >= cut:
+                    out.append([r, min(a, b), max(a, b), round(frac, 3)])
+    if out:
+        log(f"[bundle] {len(out)} gene pairs within {span} genes share long stretches of sequence")
+    return out
+
+
+def _read_flagged(cfg: Config, d: dict) -> list[dict]:
+    """Series flagged for a technical problem: TSV with columns series and reason."""
+    if not d.get("flagged_series"):
+        return []
+    path = (cfg.path.parent / d["flagged_series"]).resolve()
+    if not path.exists():
+        raise ConfigError(f"{cfg.path}: expression {d['key']}: flagged_series: file not found")
+    with open(path, newline="") as fh:
+        rows = csv.DictReader((ln for ln in fh if not ln.startswith("#")), delimiter="\t")
+        return [
+            {"series": r["series"], "reason": r.get("reason", "")} for r in rows if r.get("series")
+        ]
+
+
+JUNCTION_FEATURES = ("start", "antisense", "terminator", "readthrough")
+
+
+def _read_junctions(
+    cfg: Config, ref: list[Replicon], log=print, public: bool = False
+) -> dict | None:
+    """Per-junction features (TSV keyed by upstream and downstream gene).
+
+    Columns, all optional apart from the two genes: start (none / leadered / leaderless),
+    antisense (0/1), terminator (none / noncanonical / canonical) with terminator_mfe,
+    readthrough (0-1) with readthrough_n (molecules counted)."""
+    j = cfg.raw.get("junctions")
+    if not j:
+        return None
+    if public and j.get("redistribute") is False:
+        log("[bundle] public build: leaving out junction features (redistribute: false)")
+        return None
+    path = (cfg.path.parent / j["file"]).resolve()
+    if not path.exists():
+        raise ConfigError(f"{cfg.path}: junctions.file: file not found: {j['file']}")
+    known = {g.id for r in ref for g in r.genes}
+    rows, skipped, present = {}, 0, set()
+    with open(path, newline="") as fh:
+        for r in csv.DictReader((ln for ln in fh if not ln.startswith("#")), delimiter="\t"):
+            up, down = r.get("upstream", ""), r.get("downstream", "")
+            if up not in known or down not in known:
+                skipped += 1
+                continue
+            rec = {}
+            if r.get("start") in ("leadered", "leaderless"):
+                rec["s"] = r["start"]
+            if r.get("start") is not None:
+                present.add("start")
+            if r.get("antisense") is not None:
+                present.add("antisense")
+                if r["antisense"] in ("1", "true", "True"):
+                    rec["a"] = 1
+            if r.get("terminator") is not None:
+                present.add("terminator")
+                if r["terminator"] in ("canonical", "noncanonical"):
+                    rec["t"] = r["terminator"]
+                if r.get("terminator_mfe"):
+                    rec["tm"] = round(float(r["terminator_mfe"]), 1)
+            if r.get("readthrough") not in (None, ""):
+                present.add("readthrough")
+                rec["rt"] = round(float(r["readthrough"]), 3)
+                if r.get("readthrough_n"):
+                    rec["rn"] = int(float(r["readthrough_n"]))
+            elif r.get("readthrough") is not None:
+                present.add("readthrough")
+            rows[up + "|" + down] = rec
+    note = f" ({skipped} rows with unknown genes skipped)" if skipped else ""
+    log(f"[bundle] junction features for {len(rows)} junctions{note}")
+    sources = {}
+    for f in JUNCTION_FEATURES:
+        s = (j.get("sources") or {}).get(f)
+        if s:
+            sources[f] = str(s)
+    return {"name": str(j.get("name", "Junction features")), "source": str(j.get("source", "")),
+            "features": [f for f in JUNCTION_FEATURES if f in present], "sources": sources,
+            "readthrough_min_n": int(j.get("readthrough_min_n", 20)), "rows": rows}  # fmt: skip
+
+
+def _read_gene_tables(cfg: Config, ref: list[Replicon], log=print, public: bool = False) -> list:
+    """Per-gene tables shown in the gene dialog: TSV keyed by `gene`, with the columns
+    listed under `columns` (column name -> label). An optional `note` column holds free text."""
+    known = {g.id for r in ref for g in r.genes}
+    out = []
+    for i, t in enumerate(cfg.raw.get("gene_tables") or []):
+        key = str(t.get("key") or f"table{i + 1}")
+        if public and t.get("redistribute") is False:
+            log(f"[bundle] public build: leaving out gene table {key} (redistribute: false)")
+            continue
+        path = (cfg.path.parent / t["file"]).resolve()
+        if not path.exists():
+            raise ConfigError(f"{cfg.path}: gene_tables[{i}].file: file not found: {t['file']}")
+        cols = t.get("columns") or {}
+        cols = list(cols.items()) if isinstance(cols, dict) else [(c, c) for c in cols]
+        rows = {}
+        with open(path, newline="") as fh:
+            for r in csv.DictReader((ln for ln in fh if not ln.startswith("#")), delimiter="\t"):
+                g = r.get("gene", "")
+                if g not in known:
+                    continue
+                vals = [r.get(c, "") or "" for c, _ in cols]
+                note = r.get("note", "") or ""
+                if any(vals) or note:
+                    rows[g] = vals + ([note] if note else [])
+        log(f"[bundle] gene table {key}: {len(rows)} genes")
+        out.append({"key": key, "name": str(t.get("name", key)), "source": str(t.get("source", "")),
+                    "url": str(t["url"]) if t.get("url") else None,
+                    "columns": [lab for _, lab in cols], "rows": rows})  # fmt: skip
+    return out
+
+
 def _read_annotation(cfg: Config, keys: list[str], log=print) -> dict | None:
     """Pfam domains and COGs per protein, from work/{key}.pfam.tsv and work/{key}.cog.tsv.
 
@@ -514,6 +700,7 @@ def stage_bundle(cfg: Config, log=print, public: bool = False) -> Path:
             "scatter": entry_scatter,
             "key": d["key"], "name": d["name"], "source": str(d.get("source", "")),
             "short_name": str(d.get("short_name") or d["name"]),
+            "flagged": _read_flagged(cfg, d),
             "k": band["k"], "bands": band["bands"],
             "samples": st.get("samples"), "genes_with_data": st.get("genes_with_data"),
         })  # fmt: skip
@@ -534,8 +721,9 @@ def stage_bundle(cfg: Config, log=print, public: bool = False) -> Path:
                        f"{c['genes_with_data']} reference genes with data")  # fmt: skip
     if not corr:
         summary.append("Expression: none")
+    ops = _read_operons(cfg, log, public)
     summary += [
-        "Operon sets: none yet",
+        "Operon sets: " + (", ".join(s.get("name", s["key"]) for s in ops) if ops else "none"),
         f"Output: {cfg.output}",
     ]
     inputs = [p.name for g in [cfg.reference, *cfg.comparisons] for p in g.genbank]
@@ -566,11 +754,14 @@ def stage_bundle(cfg: Config, log=print, public: bool = False) -> Path:
         ],
         "orthologs": orth,
         "correlations": {"default": corr[0]["key"] if corr else None, "datasets": corr},
-        "operon_sets": _read_operons(cfg, log, public),
+        "operon_sets": ops,
         "annotation": _read_annotation(
             cfg, [cfg.reference.key] + [c.key for c in cfg.comparisons], log
         ),
         "site_sets": _read_sites(cfg, [r.id for r in ref], log, public),
+        "similar_pairs": _similar_pairs(cfg, ref, log),
+        "junctions": _read_junctions(cfg, ref, log, public),
+        "gene_tables": _read_gene_tables(cfg, ref, log, public),
     }
     index = write_site(data, cfg.output)
     for line in summary:
