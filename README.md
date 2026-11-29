@@ -8,7 +8,7 @@ Genes that work together in bacteria often sit next to each other and are transc
 
 ![The browser centered on acpM (Rv2244) in M. tuberculosis H37Rv](docs/images/browser.png)
 
-*Centered on acpM in the fabD–acpM–kasA–kasB–accD6 cluster, which makes mycolic acids for the mycobacterial cell wall. The red band of diamonds along the base marks the strongly co-expressed genes; the operon bars below them show two published predictions; the rows at the bottom show the same genes, in the same colors, still side by side in four of five related genomes.*
+*Centered on acpM in the fabD–acpM–kasA–kasB–accD6 cluster, which makes mycolic acids for the mycobacterial cell wall. The red band of diamonds along the base marks the strongly co-expressed genes; the operon bars below them show two published predictions; the rows at the bottom show the same genes, in the same colors, still side by side in four of five related genomes. The switch at the top right of the triangle shows the same view from the microarray data, the RNA-seq data, or both combined.*
 
 ## Quick start
 
@@ -72,7 +72,7 @@ The sections below explain [what the picture shows](#reading-the-picture) and [w
 
 ## Reading the picture
 
-- **The triangle** is a heat map of co-expression. Each diamond is the Pearson correlation between the two genes at the ends of its diagonals, measured across every sample in the expression data. Diamonds along the bottom compare next-door neighbors; higher rows compare genes further apart. Red means the two genes rise and fall together; blue means they move in opposite directions.
+- **The triangle** is a heat map of co-expression. Each diamond is the Pearson correlation between the two genes at the ends of its diagonals, measured across every sample in the expression data. Diamonds along the bottom compare next-door neighbors; higher rows compare genes further apart. Red means the two genes rise and fall together; blue means they move in opposite directions. The switch in its top right corner chooses the expression data: in the tuberculosis browser, microarrays, RNA-seq or both combined.
 - **The gene row** shows the reference genome in order, with gene symbols underneath. Arrows point in the direction of transcription.
 - **Operon bars** under the genes show published operon predictions, one row per publication. Each label links to its PubMed entry.
 - **Related genomes** appear below. A gene with the same color as a reference gene is its ortholog (the same gene in another species). Black genes have no ortholog among the genes in view. Rows whose region lies on the opposite strand are flipped so they read in the same direction as the reference.
@@ -82,7 +82,7 @@ Interacting with the browser:
 - **Navigate** with the arrow buttons (1, 5 or 10 genes; hovering one makes its target gene blink), the search box (locus tag, gene name or product words such as "ATP synthase", with suggestions as you type), the keyboard (`[` `]` `{` `}`, `/` to search), or by clicking any gene to center it. Every view has its own link.
 - **Click a diamond** for a scatter plot of the two genes across all samples, colored by experimental condition (below).
 - **Click the center gene** for its protein domains next to those of its orthologs, with links to AlphaFold predicted structures (below).
-- **Display options** switch the color scale, choose operon tracks, and turn on transcription start sites and 3' ends where a data set has them.
+- **Display options** switch the expression data and the color scale (including a color-blind safe one), choose operon tracks and where their bars go, and turn on transcription start sites and 3' ends where a data set has them.
 
 ### Which experiments drive a correlation?
 
