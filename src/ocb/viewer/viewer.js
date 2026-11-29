@@ -1321,15 +1321,15 @@
       const pct = function (v) { return Math.round(100 * v) + "%"; };
       if (up.length) {
         const r0 = up[0];
-        sum.innerHTML = "<b>Driven most by " + esc(r0.name) + "</b>: typical within-series r = " + r0.t.rBlocks.toFixed(2) + " across its " + r0.t.blocks +
+        sum.innerHTML = "<b>Strongest in " + esc(r0.name) + "</b> (exploratory): typical within-series r = " + r0.t.rBlocks.toFixed(2) + " across its " + r0.t.blocks +
           " series vs " + r0.t.rRest.toFixed(2) + " in other series (q = " + r0.t.q.toPrecision(2) + ")" +
           (rAll !== null && rAll > 0.2 && r0.t.covShare > 0 ? "; " + pct(r0.t.covShare) + " of the covariance from " + pct(r0.n / nOk) + " of the samples." : ".") +
           (up.length > 1 ? " Also stronger in: " + up.slice(1).map(function (r) { return esc(r.name); }).join(", ") + "." : "") +
           (down.length ? " Weaker in: " + down.map(function (r) { return esc(r.name); }).join(", ") + "." : "");
       } else if (down.length) {
-        sum.innerHTML = "<b>No class is significantly stronger than the rest.</b> Weaker in: " + down.map(function (r) { return esc(r.name); }).join(", ") + ".";
+        sum.innerHTML = "<b>No class is stronger than the rest.</b> Weaker (exploratory) in: " + down.map(function (r) { return esc(r.name); }).join(", ") + ".";
       } else {
-        sum.innerHTML = "<b>No condition class differs significantly from the rest:</b> the correlation is shared across conditions.";
+        sum.innerHTML = "<b>No condition class differs from the rest</b> for this pair.";
       }
       legend.appendChild(sum);
     }
@@ -1373,7 +1373,8 @@
       (rAll === null ? "n/a" : rAll.toFixed(3)) + ". Values are as used for the correlation (" + (set.source || set.name) + "). Grey rows: fewer than 20 samples, wide interval." +
       (drv ? " \u25b2/\u25bc: class r higher/lower than in all other samples; * q < 0.05, ** < 0.01, *** < 0.001, ns not significant. " +
         "Test: each block of at least " + BLOCK_MIN + " samples sharing a GEO series and class gives one within-series r (" + drv.nBlocks +
-        " blocks here); class labels permuted among blocks, " + drv.nPerm + " permutations, Benjamini-Hochberg across classes. On random gene pairs about 0.5% of class tests reach q < 0.05." : "");
+        " blocks here); class labels permuted among blocks, " + drv.nPerm + " permutations, Benjamini-Hochberg across the classes of this pair only. Exploratory: browsing many pairs turns up chance hits " +
+        "(about 1 pair in 20 among random gene pairs), so treat a star as a lead to check, not a finding." : "");
     draw();
   }
   dlg.addEventListener("close", function () {

@@ -51,7 +51,9 @@ Interacting with the browser:
 
 ![Scatter plot of fhaB against fhaA, colored by condition class](docs/images/scatter.png)
 
-A correlation summarizes many experiments, and it can come mostly from one kind of condition. Clicking a diamond opens every sample as a point, colored by condition class (hypoxia, drugs, starvation and so on), with the correlation within each class on the right. A test then asks whether any class differs from the rest. Each experiment series contributes one vote per class, because samples within a series are not independent, and the class labels are shuffled 2,000 times to see how often a difference this large arises by chance. Classes that stand out get a ▲ or ▼ with stars; the line at the top names the strongest. In the example, fhaB and fhaA are only weakly correlated overall (r = 0.31) but strongly correlated within drug-treatment experiments.
+A correlation summarizes many experiments, and it can come mostly from one kind of condition. Clicking a diamond opens every sample as a point, colored by condition class (hypoxia, drugs, starvation and so on), with the correlation within each class on the right. A test then asks whether any class differs from the rest. Each experiment series contributes one vote per class, because samples within a series are not independent, and the class labels are shuffled 2,000 times to see how often a difference this large arises by chance. Classes that stand out get a ▲ or ▼ with stars; the line at the top names the strongest. In the example, fhaB and fhaA are only weakly correlated overall (r = 0.31), and the pair correlates more strongly within drug-treatment experiments.
+
+Treat the stars as leads, not findings. They correct only across the classes of the pair on screen, and browsing many pairs turns up chance hits: about 1 random gene pair in 20 gets a star. Scanning all 3,905 neighboring pairs in the tuberculosis microarray data, no condition-specific difference survives genome-wide correction, fhaB and fhaA included.
 
 ### What does a hypothetical protein do?
 
