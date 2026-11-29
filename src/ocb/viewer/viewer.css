@@ -18,6 +18,8 @@
   --fig-ink-2: #6b6b73;
   --fig-line: #dcdce3;
   --track: #eceef1;
+  --band: #e3ebf7;
+  --band-soft: #eef3fa;
   --page-bg: #f6f6f8;
   --glass: rgba(255, 255, 255, 0.66);
   --glass-line: rgba(0, 0, 0, 0.10);
@@ -32,10 +34,12 @@
   --btn: #5a5a66;
   --btn-hover: #70707e;
   --fig-bg: #0e0e11;
-  --fig-ink: #f2f2f6;
+  --fig-ink: #e6e6ec;
   --fig-ink-2: #9a9aa6;
   --fig-line: #35353e;
   --track: #24242b;
+  --band: #46506a;
+  --band-soft: #2b3040;
   --page-bg: #121216;
   --glass: rgba(32, 32, 38, 0.62);
   --glass-line: rgba(255, 255, 255, 0.12);
@@ -147,19 +151,20 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
 .gene:focus { outline: none; }
 .gene:focus path { stroke: var(--focus); stroke-width: 3; }
 .opbar:hover { stroke: #000; stroke-width: 1; }
-.rowname { font-style: italic; fill: #444; font-size: 12px; }
-.rownote { fill: var(--ink-3); font-size: 11px; font-style: normal; }
-.tracklabel { fill: var(--ink-2); font-size: 10px; }
+.rowname { font-style: italic; fill: var(--fig-ink); font-size: 12px; }
+.rownote { fill: var(--fig-ink-2); font-size: 11px; font-style: normal; }
+.tracklabel { fill: var(--fig-ink-2); font-size: 10px; }
 .reflabel { fill: var(--ink-3); font-size: 10px; }
 .genename { fill: var(--ink-2); font-size: 9px; font-style: italic; }
 
 #tip {
   position: fixed; pointer-events: none; display: none; z-index: 10;
-  background: #fff; border: 1px solid #999; box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+  background: var(--panel); color: var(--ink); border: 1px solid var(--line);
+  box-shadow: var(--glass-shadow); border-radius: 8px;
   padding: 5px 8px; font-size: 12px; max-width: 440px; line-height: 1.35;
 }
-#tip b { color: #000; }
-#tip hr { border: 0; border-top: 1px solid #ddd; margin: 4px 0; }
+#tip b { color: var(--ink); }
+#tip hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
 .dim { color: var(--ink-3); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
@@ -413,15 +418,14 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
   box-shadow: var(--glass-shadow); overflow: hidden; }
 #nav { top: 20px; left: calc(var(--x0) + 18px); right: calc(var(--x0) + 18px); }
 .btn.outline, #ds-switch, .popover, #search-box, dialog {
-  background: var(--glass); backdrop-filter: saturate(180%) blur(14px);
-  -webkit-backdrop-filter: saturate(180%) blur(14px); border-color: var(--glass-line); }
+  background: var(--panel); border-color: var(--line); }
 .btn.outline { color: var(--ink-2); }
-.btn.outline:hover, .btn.outline[aria-expanded="true"] { background: var(--glass); color: var(--ink); }
+.btn.outline:hover, .btn.outline[aria-expanded="true"] { background: var(--panel); color: var(--ink); }
 .popover, dialog { box-shadow: var(--glass-shadow); border-radius: 14px; }
-#ds-switch { border-radius: 10px; border-color: var(--glass-line); overflow: hidden; }
-#ds-switch button { background: transparent; color: var(--fig-ink-2); border-left-color: var(--glass-line); }
-#ds-switch button:hover { background: rgba(127,127,127,.14); color: var(--fig-ink); }
-#ds-switch button[aria-pressed="true"] { background: rgba(127,127,127,.18); color: var(--fig-ink); }
+#ds-switch { border-radius: 10px; border-color: var(--line); overflow: hidden; background: var(--panel); }
+#ds-switch button { background: transparent; color: var(--ink-2); border-left-color: var(--line); }
+#ds-switch button:hover { background: rgba(127,127,127,.16); color: var(--ink); }
+#ds-switch button[aria-pressed="true"] { background: rgba(127,127,127,.2); color: var(--ink); }
 #search-box { color: var(--ink); }
 #search-list, #options, #about { background: var(--panel); }
 .trackicon { cursor: pointer; }
@@ -436,9 +440,8 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
   box-shadow: 0 0 0 9999px rgba(10,10,14,.55), 0 0 0 3px var(--accent);
   transition: all .28s cubic-bezier(.4,0,.2,1); }
 #tour-card { position: absolute; width: min(380px, 88vw); pointer-events: auto;
-  background: var(--glass); backdrop-filter: saturate(180%) blur(18px);
-  -webkit-backdrop-filter: saturate(180%) blur(18px);
-  border: 1px solid var(--glass-line); border-radius: 14px; box-shadow: var(--glass-shadow);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: var(--glass-shadow);
   padding: 14px 16px 12px; color: var(--ink); transition: all .28s cubic-bezier(.4,0,.2,1); }
 #tour-step { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }
 #tour-title { margin: 2px 0 6px; font-size: 16px; }

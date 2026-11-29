@@ -158,7 +158,6 @@
       conds: new Set(siteConditions),
       flip: meta.auto_flip !== false,
       ramp: "original",
-      tracks: "below",
       dataset: D.correlations.default,
       color: "r",          // "r", or "resid": r minus the r expected at that distance and orientation
       simMark: false,      // hatch diamonds of gene pairs that share long stretches of sequence
@@ -190,7 +189,6 @@
       else if (k === "cond") state.conds = new Set(list);
       else if (k === "flip") state.flip = v === "1";
       else if (k === "ramp" && RAMPS[v]) state.ramp = v;
-      else if (k === "tracks" && ["above", "below", "split"].indexOf(v) >= 0) state.tracks = v;
       else if (k === "ds") state.dataset = v;
       else if (k === "st") state.starts = v === "1";
       else if (k === "en") state.ends = v === "1";
@@ -231,7 +229,6 @@
     if (!state.antisense) parts.push("as=0");
     if (state.flip !== d.flip) parts.push("flip=" + (state.flip ? 1 : 0));
     if (state.ramp !== "original") parts.push("ramp=" + state.ramp);
-    if (state.tracks !== "below") parts.push("tracks=" + state.tracks);
     if (state.tfsites) parts.push("tfs=1");
     if (state.tfsAll) parts.push("tfsall=1");
     if (corrSet.key && corrSet.key !== D.correlations.default) parts.push("ds=" + corrSet.key);
@@ -639,33 +636,11 @@
     return { set: set, bars: bars, rows: rows, height: rows * (SUBROW_H + SUBROW_GAP) };
   }
 
-  /** A small mark standing in for an operon track's name, in an 18 x 10 box at (x, cy). */
-  function trackGlyph(g, kind, x, cy) {
-    const C = "var(--ink-2)", A = "var(--accent)";
-    const path = function (d, stroke, w) {
-      el("path", { d: d, fill: "none", stroke: stroke, "stroke-width": w || 1.6,
-                   "stroke-linecap": "round", "stroke-linejoin": "round" }, g);  // fmt: skip
-    };
-    if (kind === "stationary") {
-      path("M" + x + "," + (cy + 4) + "C" + (x + 6) + "," + (cy + 4) + " " + (x + 8) + "," +
-           (cy - 3.5) + " " + (x + 18) + "," + (cy - 3.5), A, 1.8);
-    } else if (kind === "exponential") {
-      path("M" + x + "," + (cy + 4) + "C" + (x + 11) + "," + (cy + 4) + " " + (x + 14) + "," +
-           (cy + 2.5) + " " + (x + 18) + "," + (cy - 4), A, 1.8);
-    } else if (kind === "reads") {
-      [0, 3.2, 6.4].forEach(function (dy, i) {
-        el("rect", { x: x + (i === 1 ? 4 : 0), y: cy - 4 + dy, width: i === 1 ? 14 : 11,
-                     height: 2, rx: 1, fill: C }, g);  // fmt: skip
-      });
-    } else if (kind === "array") {
-      for (let r = 0; r < 3; r++) {
-        for (let c = 0; c < 3; c++) {
-          el("circle", { cx: x + 2.5 + c * 6.5, cy: cy - 3.4 + r * 3.4, r: 1.25, fill: C }, g);
-        }
-      }
-    } else {
-      el("rect", { x: x, y: cy - 2.5, width: 18, height: 5, rx: 2, fill: C }, g);
-    }
+  /** One coloured letter standing in for an operon track's name, drawn at (x, cy). */
+  function trackGlyph(g, letter, color, x, cy) {
+    const t = el("text", { x: x + 9, y: cy + 3.6, "text-anchor": "middle", "font-size": 11,
+                           "font-weight": 700, fill: color || "var(--ink-2)" }, g);  // fmt: skip
+    t.textContent = letter || "?";
   }
 
   function drawTrack(svg, tl, y, nearAbove, view) {
@@ -676,7 +651,8 @@
     // Hovering gives the name and source; the glyph still links to the publication.
     const cy = y + tl.height / 2;
     const g = el("g", { class: "trackicon", role: "img", tabindex: tl.set.url ? "0" : "-1" }, host);
-    trackGlyph(g, tl.set.icon || "operon", X0 - 28, cy);
+    trackGlyph(g, tl.set.letter || (tl.set.name || "?").charAt(0).toUpperCase(),
+               tl.set.color, X0 - 28, cy);  // fmt: skip
     const hh = Math.max(8, Math.min(16, tl.height));
     el("rect", { x: X0 - 32, y: cy - hh / 2, width: 28, height: hh, fill: "transparent" }, g);
     g.setAttribute("aria-label", tl.set.name + (tl.set.url ? ", opens the publication" : ""));
@@ -697,8 +673,15 @@
           "<br>" + b.unit.genes.length + " genes: " + esc(names) +
           "<br><span class='dim'>" + esc(tl.set.source || "") + "</span>" +
           "<br><span class='dim'>click to center this operon</span>";
-      }, function () { highlightGenes(view, b.unit.genes, true); outlineUnit(view, b.unit.genes, true); },
-      function () { highlightGenes(view, b.unit.genes, false); outlineUnit(view, b.unit.genes, false); });
+      }, function () {
+        highlightGenes(view, b.unit.genes, true);
+        outlineUnit(view, b.unit.genes, true);
+        outlineUnitGenes(view, b.unit.genes, true);
+      }, function () {
+        highlightGenes(view, b.unit.genes, false);
+        outlineUnit(view, b.unit.genes, false);
+        outlineUnitGenes(view, b.unit.genes, false);
+      });
       r.setAttribute("tabindex", "0");
       r.setAttribute("role", "button");
       r.setAttribute("aria-label", tl.set.name + " operon " + b.unit.id + ", " + b.unit.genes.length + " genes. Press Enter to center it");
@@ -1063,6 +1046,34 @@
     el("polygon", { points: pts, class: "unit-outline", fill: "none", stroke: "#000", "stroke-width": 4.5, "stroke-linejoin": "round" }, triGeom.guides);
     el("polygon", { points: pts, class: "unit-outline", fill: "none", stroke: "#ff2a2a", "stroke-width": 2.5, "stroke-linejoin": "round" }, triGeom.guides);
   }
+  /** A single big arrow around a whole unit, so one transcript is obvious at a glance. */
+  function outlineUnitGenes(view, ids, on) {
+    const svg = document.getElementById("main");
+    svg.querySelectorAll(".unit-arrow").forEach(function (n) { n.remove(); });
+    if (!on || !triGeom) return;
+    const cols = ids.map(function (id) { return view.colOf.get(id); })
+      .filter(function (c) { return c !== undefined; });
+    if (!cols.length) return;
+    const lo = Math.min.apply(null, cols), hi = Math.max.apply(null, cols);
+    const genes = ids.map(function (id) { return view.rep.genes[view.rep.index.get(id)]; })
+      .filter(Boolean);
+    const forward = genes.length ? genes[0].strand === "+" : true;
+    // A wide arrow spanning the whole unit, outside the individual genes.
+    // Hugs the genes: any more and the arrow's lower edge crosses the gene names.
+    const pad = 2, x = tileX(lo) - pad, y = triGeom.geneY - pad;
+    const w = tileX(hi) + TILE_W + pad - x, h = GENE_H + 2 * pad, a = Math.min(ARROW + 4, w / 2);
+    const d = forward
+      ? "M" + x + "," + y + "h" + (w - a) + "l" + a + "," + h / 2 + "l" + -a + "," + h / 2 +
+        "h" + -(w - a) + "z"
+      : "M" + (x + w) + "," + y + "h" + -(w - a) + "l" + -a + "," + h / 2 + "l" + a + "," + h / 2 +
+        "h" + (w - a) + "z";
+    const g = el("g", { class: "unit-arrow" }, svg);
+    el("path", { d: d, fill: "none", stroke: "var(--fig-bg)", "stroke-width": 6,
+                 "stroke-linejoin": "round" }, g);  // fmt: skip
+    el("path", { d: d, fill: "none", stroke: "var(--fig-ink)", "stroke-width": 2.5,
+                 "stroke-linejoin": "round" }, g);  // fmt: skip
+  }
+
   function highlightGenes(view, ids, on) {
     ids.forEach(function (id) {
       const c = view.colOf.get(id);
@@ -1205,12 +1216,8 @@
     // Operon tracks: which go above and which below the gene row.
     const tracks = D.operon_sets.filter(function (s) { return state.ops.has(s.key); }).map(function (s) { return trackLayout(s, view); });
     const above = [], below = [];
-    // Split: the first half of the sets goes above the genes, the rest below; both halves keep the
-    // configured order from top to bottom.
-    const nAbove = Math.ceil(tracks.length / 2);
-    tracks.forEach(function (t, k) {
-      if (state.tracks === "above" || (state.tracks === "split" && k < nAbove)) above.push(t); else below.push(t);
-    });
+    // Operon bars always sit below the genes, in the configured order.
+    tracks.forEach(function (t) { below.push(t); });
     const aboveH = above.reduce(function (h, t) { return h + t.height + TRACK_GAP; }, 0);
     const geneY = selfY + 8 + (aboveH ? aboveH + 8 : 0) + LANE_H;
     const jxOn = jxFeatures.some(function (f) { return state.jx.has(f); });
@@ -1233,7 +1240,7 @@
       class: "pin", transform: "translate(" + vx + ",0)" }, clip);
     const tri = el("g", { "clip-path": "url(#tri-clip)" }, svg);
     const guides = el("g", { "pointer-events": "none" }, svg);
-    triGeom = { selfY: selfY, guides: guides };
+    triGeom = { selfY: selfY, geneY: geneY, guides: guides };
     nameNodes = [];
     geneNodes = [];
     diamonds = new Map();
@@ -1302,7 +1309,7 @@
 
     // "You are here": a light band behind the center gene.
     const band = el("g", { class: "pin", transform: "translate(" + vx + ",0)" }, svg); // under the genes
-    el("rect", { x: tileX(HALFV) - 5, y: geneY - 5, width: TILE_W + 10, height: GENE_H + NAME_H + 6, rx: 3, fill: "#e3ebf7" }, band);
+    el("rect", { x: tileX(HALFV) - 5, y: geneY - 5, width: TILE_W + 10, height: GENE_H + NAME_H + 6, rx: 3, fill: "var(--band)" }, band);
     const rl = el("text", { x: X0 - 8, y: geneY + GENE_H / 2 + 4, "text-anchor": "end", class: "reflabel" }, pin);
     rl.textContent = "reference";
 
@@ -1413,7 +1420,8 @@
     svg.removeAttribute("width"); svg.removeAttribute("height");
     svg.setAttribute("viewBox", vx + " 0 " + WIDTHV + " " + H);
     const pin = el("g", { class: "pin", transform: "translate(" + vx + ",0)" }, svg);
-    el("rect", { x: tileX(HALFV) - 5, y: 0, width: TILE_W + 10, height: H, rx: 3, fill: "#eef3fa" }, pin); // center column
+    el("rect", { x: tileX(HALFV) - 5, y: 0, width: TILE_W + 10, height: H, rx: 3,
+                 fill: "var(--band-soft)" }, pin); // the column the view is centred on  // fmt: skip
     const labels = el("g", { class: "pin", transform: "translate(" + vx + ",0)" }, svg);
     const refCenter = view.rep.genes[view.cols[HALF]];
     D.comparisons.forEach(function (c, k) {
@@ -1826,13 +1834,6 @@
     const stops = RAMPS[key].map(function (s) { return s[1] + " " + Math.round(100 * s[0]) + "%"; }).join(",");
     return '<span class="ramp-sw" style="background:linear-gradient(90deg,' + stops + ')"></span>';
   }
-  function placementIcon(kind) {
-    const gene = '<path d="M2 11h5l1.5 2-1.5 2H2zM9 11h5l1.5 2-1.5 2H9zM16 11h5l1.5 2-1.5 2h-5z" fill="#9ecae1" stroke="#666" stroke-width="0.6"/>';
-    const bar = function (y) { return '<rect x="3" y="' + y + '" width="15" height="2.4" fill="#4d4d4d"/><rect x="9" y="' + (y + 3.2) + '" width="13" height="2.4" fill="#a3a3a3"/>'; };
-    const body = kind === "above" ? bar(3) + gene : kind === "below" ? gene + bar(17) :
-      '<rect x="3" y="5" width="15" height="2.4" fill="#4d4d4d"/>' + gene + '<rect x="9" y="18" width="13" height="2.4" fill="#a3a3a3"/>';
-    return '<svg class="ico" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">' + body + "</svg>";
-  }
 
   function renderOptions() {
     const body = document.getElementById("options-body");
@@ -1861,12 +1862,6 @@
       D.operon_sets.forEach(function (s) {
         toggle(ops, s.name + (s.kind === "builtin" ? " (heuristic)" : ""), state.ops.has(s.key), setToggle(state.ops, s.key), null, s.url, s.source);
       });
-      const pl = document.createElement("div"); pl.className = "sub-h"; pl.textContent = "Bars go"; ops.appendChild(pl);
-      cards(ops, "opt-tracks", [
-        { value: "below", label: "Below", icon: placementIcon("below") },
-        { value: "split", label: "Split", icon: placementIcon("split") },
-        { value: "above", label: "Above", icon: placementIcon("above") },
-      ], state.tracks, function (v) { state.tracks = v; }, true);
     }
     const rel = section(body, "Related genomes", "flip");
     toggle(rel, "Flip rows to match the reference's direction", state.flip, function (v) { state.flip = v; }, null, null,
@@ -2033,8 +2028,10 @@
 
 
   // Category colors: gray is reserved for catch-all categories so it never stands for a real condition.
+  // Every colour here has to read against both a light and a dark ground, so the pale olives
+  // and mustards of the default matplotlib cycle are replaced with saturated hues.
   const CATEGORY_COLORS = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b",
-    "#e377c2", "#17becf", "#bcbd22", "#393b79", "#e7ba52", "#637939", "#ad494a", "#6b6ecf"];
+    "#e377c2", "#17becf", "#c400a0", "#3d5afe", "#ff3d00", "#00897b", "#ad1457", "#6b6ecf"];
   const GREY_CATEGORY = /^(other|uncategorized|all samples)/i;
   function categoryColors(names) {
     let j = 0;

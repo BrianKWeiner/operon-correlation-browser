@@ -107,7 +107,8 @@ expression:
 # tracks stack in this order (with "Split", every second set goes above the genes).
 operon_sets:
   - key: remap_stat
-    icon: stationary
+    letter: S
+    color: "#b2182b"
     redistribute: false   # REMap supplement carries no reuse licence
     pmid: 27450008
     name: REMap stationary
@@ -115,7 +116,8 @@ operon_sets:
     condition: stationary
     source: "Pelly et al. 2016, REMap (RNA-seq, stationary phase). Derived data, not for redistribution."
   - key: remap_exp
-    icon: exponential
+    letter: E
+    color: "#1f6fb4"
     redistribute: false   # REMap supplement carries no reuse licence
     pmid: 27450008
     name: REMap exponential
@@ -123,13 +125,15 @@ operon_sets:
     condition: exponential
     source: "Pelly et al. 2016, REMap (RNA-seq, exponential phase; CDC1551 tags mapped to H37Rv by protein identity). Derived data, not for redistribution."
   - key: uplekar2013
-    icon: reads
+    letter: U
+    color: "#2e7d32"
     pmid: 23222129
     name: Uplekar 2013
     file: data/operons/uplekar2013.tsv
     source: "Uplekar et al. 2013, Nucleic Acids Res 41:961 (RNA-seq with RNA polymerase/NusA ChIP-seq). CC BY-NC."
   - key: roback2007
-    icon: array
+    letter: R
+    color: "#8a5a00"
     pmid: 17652327
     name: Roback 2007
     file: data/operons/roback2007.tsv

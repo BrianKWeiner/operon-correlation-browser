@@ -670,7 +670,8 @@ def stage_operons(cfg: Config, log=print) -> None:
         )
         out.append({
             "key": key, "name": str(s.get("name", key)), "kind": "supplied",
-            "source": str(s.get("source", "")), "icon": str(s.get("icon", "")),
+            "source": str(s.get("source", "")),
+            "letter": str(s.get("letter", "")), "color": str(s.get("color", "")),
             "units": list(units.values()),
             "url": str(s["url"]) if s.get("url") else
                    (f"https://pubmed.ncbi.nlm.nih.gov/{s['pmid']}/" if s.get("pmid") else None),
