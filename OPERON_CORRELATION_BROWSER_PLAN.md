@@ -456,6 +456,7 @@ Report to Brian which sets were obtainable and which were not, with reasons. Cit
 - Commit code, configuration and the fetch script.
 - Do not commit raw genome or expression files.
 - The built demo site is small enough to commit or to publish through GitHub Pages, but only if the licences of the inputs allow redistribution of the derived data. Check before doing so, and tell Brian what you found.
+- Decided 2026-11-28: the processed inputs and the public demo site are published as GitHub release assets (`ocb-tuberculosis-data.zip`, `ocb-tuberculosis-site.zip`, built by `examples/tuberculosis/package_release.py`), never in the git history. Only redistributable sets go in: the REMap operon maps (no reuse licence) are left out; GEO, NCBI and the CC BY / CC BY-NC sets are included with their licences stated.
 
 ### 8.6 Checking the demo against the original
 

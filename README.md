@@ -20,7 +20,23 @@ cd operon-correlation-browser
 scripts/get_demo.sh            # downloads the prebuilt site from the latest release and opens it
 ```
 
-**Rebuild the tuberculosis browser from public data** (downloads about 2 GB; the first run takes a couple of hours, mostly NCBI downloads, and reruns reuse everything already downloaded):
+**Build the tuberculosis browser from the processed data** (a 130 MB download; no DIAMOND or domain databases needed):
+
+```bash
+git clone https://github.com/BrianKWeiner/operon-correlation-browser
+cd operon-correlation-browser
+python3 -m venv .venv && .venv/bin/pip install -e .                # Python 3.10+
+scripts/get_data.sh                     # processed data from the latest release, checksums verified
+cd examples/tuberculosis
+../../.venv/bin/ocb build config.yaml --stage correlate
+../../.venv/bin/ocb build config.yaml --stage operons
+../../.venv/bin/ocb build config.yaml --stage bundle
+../../.venv/bin/ocb serve site
+```
+
+The same tables are useful on their own; [the processed data](#processed-data) describes them.
+
+**Rebuild the tuberculosis browser from the original sources** (downloads about 2 GB; the first run takes a couple of hours, mostly NCBI downloads, and reruns reuse everything already downloaded):
 
 ```bash
 git clone https://github.com/BrianKWeiner/operon-correlation-browser
@@ -177,7 +193,18 @@ ocb build config.yaml --public --output site_public
 | `python -I fetch_sites.py` | Published transcription start sites and 3' ends | small |
 | `ocb build config.yaml` | Orthologs, Pfam/COG domains (about 1 GB of databases, once), AlphaFold links, correlations; writes `site/` | 1 GB |
 
-`python -I check_expression_null.py` is an optional check that operon-like neighbors correlate more than chance in each compendium.
+`python -I check_expression_null.py` is an optional check that operon-like neighbors correlate more than chance in each compendium. `python -I package_release.py` packages the processed data and the public site for a release.
+
+### Processed data
+
+Each [release](https://github.com/BrianKWeiner/operon-correlation-browser/releases/latest) carries the processed inputs of the tuberculosis browser, so you can rebuild it, or reuse the tables, without repeating the downloads. Data never go into the git history.
+
+| Release file | Contents |
+|---|---|
+| `ocb-tuberculosis-data.zip` (130 MB) | Everything `config.yaml` reads, at the paths it expects: the six genomes; the microarray, RNA-seq and combined expression matrices (genes × GEO samples, log2, as deposited and not normalized across series); per-sample and per-series tables recording strain, value type, transform and the reason for every rejection; condition classes; the Roback 2007 and Uplekar 2013 operon maps; the Cortes 2013, D'Halluin 2023 and Ju 2024 start and 3' end maps; and the gene, ortholog, Pfam, COG and AlphaFold tables. Includes `DATA_README.txt` and SHA256 checksums. |
+| `ocb-tuberculosis-site.zip` (43 MB) | The finished public browser; `scripts/get_demo.sh` downloads and opens it. |
+
+The REMap operon maps are not included, because their supplement carries no reuse licence; a build from the release simply skips them, and `fetch_operons.py` downloads them for a local build. GEO data are public, and none of the series used carries an explicit reuse restriction. The operon maps keep their CC BY-NC license and the site maps their CC BY license. Cite the GEO series (listed with PubMed IDs in the `*_series.tsv` files) and the original publications when you use these data.
 
 | Part | Source |
 |---|---|

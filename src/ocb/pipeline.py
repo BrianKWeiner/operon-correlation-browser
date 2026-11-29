@@ -449,6 +449,10 @@ def stage_operons(cfg: Config, log=print) -> None:
     for i, s in enumerate(sets):
         key = str(s.get("key") or f"set{i + 1}")
         path = (cfg.path.parent / s["file"]).resolve()
+        if not path.exists() and s.get("redistribute") is False:
+            # Not in the published data bundle by design; fetched locally when wanted.
+            log(f"[operons] {key}: {s['file']} not found; skipped (not redistributable)")
+            continue
         want = s.get("condition")
         units: dict[str, dict] = {}
         missing: set[str] = set()
