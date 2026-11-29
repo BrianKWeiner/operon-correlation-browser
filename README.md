@@ -1,18 +1,159 @@
-# operon-correlation-browser
+# Operon Correlation Browser
 
-Build a static, offline web browser that shows, for every gene in a prokaryotic genome, its neighbors, a triangular heat map of their co-expression, predicted operons, and the conserved gene order in up to ten related genomes.
+**See which neighboring genes in a bacterial genome are switched on and off together, and whether related species keep them side by side.**
 
-A rebuild of the Operon Correlation Browser from the Tuberculosis Database (TBDB), around 2007 to 2010. Status: early development (milestone 1: viewer on synthetic data).
+Genes that work together in bacteria often sit next to each other and are transcribed as one unit, an operon. Two independent kinds of evidence point to such units. The first is co-expression: across hundreds of experiments, genes in one operon rise and fall together. The second is conserved gene order: genes that must work together tend to stay together over evolution, even in distant species. The Operon Correlation Browser puts both in one picture for every gene in a genome, so a block of strong correlation over a run of genes that stays intact across species stands out at a glance.
+
+`ocb` builds that browser for any prokaryotic genome from a GenBank file, related genomes and an expression matrix. The result is a static web site: open `index.html` in a browser, with no server, database or internet connection needed. The repository includes a complete *Mycobacterium tuberculosis* H37Rv example.
+
+![The browser centered on acpM (Rv2244) in M. tuberculosis H37Rv](docs/images/browser.png)
+
+*Centered on acpM in the fabD–acpM–kasA–kasB–accD6 cluster, which makes mycolic acids for the mycobacterial cell wall. The red band of diamonds along the base marks the strongly co-expressed genes; the operon bars below them show two published predictions; the rows at the bottom show the same genes, in the same colors, still side by side in four of five related genomes.*
+
+## Reading the picture
+
+- **The triangle** is a heat map of co-expression. Each diamond is the Pearson correlation between the two genes at the ends of its diagonals, measured across every sample in the expression data. Diamonds along the bottom compare next-door neighbors; higher rows compare genes further apart. Red means the two genes rise and fall together; blue means they move in opposite directions.
+- **The gene row** shows the reference genome in order, with gene symbols underneath. Arrows point in the direction of transcription.
+- **Operon bars** under the genes show published operon predictions, one row per publication. Each label links to its PubMed entry.
+- **Related genomes** appear below. A gene with the same color as a reference gene is its ortholog (the same gene in another species). Black genes have no ortholog among the genes in view. Rows whose region lies on the opposite strand are flipped so they read in the same direction as the reference.
+
+Interacting with the browser:
+
+- **Navigate** with the arrow buttons (1, 5 or 10 genes), the search box (locus tag or gene name), the keyboard (`[` `]` `{` `}`, `/` to search), or by clicking any gene to center it. Every view has its own link.
+- **Click a diamond** for a scatter plot of the two genes across all samples, colored by experimental condition (below).
+- **Click the center gene** for its protein domains next to those of its orthologs (below).
+- **Display options** switch the color scale, choose operon tracks, and turn on transcription start sites and 3' ends where a data set has them.
+
+### Which experiments drive a correlation?
+
+![Scatter plot of fhaB against fhaA, colored by condition class](docs/images/scatter.png)
+
+A correlation summarizes many experiments, and it can come mostly from one kind of condition. Clicking a diamond opens every sample as a point, colored by condition class (hypoxia, drugs, starvation and so on), with the correlation within each class on the right. A test then asks whether any class differs from the rest. Each experiment series contributes one vote per class, because samples within a series are not independent, and the class labels are shuffled 2,000 times to see how often a difference this large arises by chance. Classes that stand out get a ▲ or ▼ with stars; the line at the top names the strongest. In the example, fhaB and fhaA are only weakly correlated overall (r = 0.31) but strongly correlated within drug-treatment experiments.
+
+### What does a hypothetical protein do?
+
+![Gene panel for Rv3717, a hypothetical protein, with its orthologs' domains](docs/images/gene_panel.png)
+
+Many genes are annotated only as "hypothetical protein" in the reference genome, while their orthologs in other species carry a real annotation. Clicking the center gene lines up the protein domain architecture (Pfam) of the gene and its orthologs, drawn to scale, with COG functional categories. A yellow box gathers the clues. Rv3717 above, a "hypothetical protein" in H37Rv, is an N-acetylmuramoyl-L-alanine amidase (a cell-wall hydrolase) in all five related genomes and carries the matching Pfam domain.
+
+## Build a browser for your own organism
+
+### 1. Install
+
+```bash
+pip install git+https://github.com/BrianKWeiner/operon-correlation-browser
+```
+
+Python 3.10 or later. Two optional tools, both on bioconda (`conda install -c bioconda diamond blast`):
+
+- [DIAMOND](https://github.com/bbuchfink/diamond) finds orthologs. You can skip it if you supply your own ortholog table.
+- BLAST+ (`rpsblast`) and `pip install "operon-correlation-browser[annotate] @ git+https://github.com/BrianKWeiner/operon-correlation-browser"` add COG categories and Pfam domains. The databases (about 0.9 GB) are downloaded once.
+
+### 2. Start a project
+
+```bash
+ocb init my_genome
+```
+
+This writes `my_genome/config.yaml`, a commented template, and an empty `my_genome/data/` folder.
+
+### 3. Add your files
+
+| What | Format | Where to get it |
+|---|---|---|
+| Reference genome | GenBank flat file (`.gbk` or `.gbk.gz`); several records, such as plasmids, are fine | [NCBI Datasets](https://www.ncbi.nlm.nih.gov/datasets/genome/): download the "GenBank flat file" |
+| Related genomes (up to 10) | GenBank flat files, closest first | Same |
+| Expression data | Tab-separated matrix: first column gene ID, one column per sample, log-scale values (log2 ratios, log2 intensities, log2(CPM+1), log2(TPM+1)); blanks allowed | Your own experiments, or public data from [GEO](https://www.ncbi.nlm.nih.gov/geo/) |
+| Samples table (recommended) | Tab-separated: sample ID, then columns such as the experiment series each sample came from | |
+| Condition classes (optional) | Tab-separated: `sample`, `category` | Drives the scatter-plot colors and the driver test |
+| Operon predictions (optional) | Tab-separated: `gene`, `operon`, optional `condition` | Published supplements, or your own |
+| Start sites and 3' ends (optional) | Tab-separated: `replicon`, `position`, `strand`, `type` (`start` or `end`), optional `class`, `condition`, `score` | dRNA-seq, Term-seq or similar |
+
+Gene IDs in the expression matrix must match the reference genome's locus tags; gene names and other qualifiers listed in `id_qualifiers` also match. `ocb validate` reports the match rate.
+
+You can also supply a ready-made correlation matrix instead of expression values (`correlation:` in the config; square, or long format with columns `gene_a`, `gene_b`, `r`).
+
+### 4. Build and open
+
+```bash
+ocb validate my_genome/config.yaml   # checks files and gene-ID match rates
+ocb build my_genome/config.yaml      # writes my_genome/site/
+```
+
+Open `my_genome/site/index.html`. To change one part, re-run a single stage: `ocb build config.yaml --stage correlate` (stages: `ingest`, `orthology`, `annotate`, `correlate`, `operons`, `bundle`).
+
+### Normalizing expression data from many experiments
+
+Pooling public experiments without normalization mostly measures differences between laboratories and platforms. In the *M. tuberculosis* microarray compendium, random gene pairs had a median correlation of 0.98 on the pooled raw values. Z-scoring each gene within each experiment series removes these baseline shifts. It also separated operon-like neighbors (same strand, under 40 bp apart) from opposite-strand neighbors best (AUC 0.91). So give `ocb` a samples table and set:
+
+```yaml
+expression:
+  - key: main
+    matrix: data/expression.tsv.gz
+    samples: data/samples.tsv
+    center_by: series        # a column of the samples table
+    scale: zscore
+```
+
+Several expression data sets can sit side by side (for example microarray and RNA-seq); the viewer shows a switch between them.
+
+### Putting a browser online
+
+The site is plain HTML, JavaScript and data files, so any static host works, including GitHub Pages. Correlations are stored only for nearby gene pairs (30 genes either side), which keeps the main data file small; per-sample values for the scatter plots load only when a diamond is clicked. Mark any data set you are not allowed to redistribute with `redistribute: false`, then build the public version with:
+
+```bash
+ocb build config.yaml --public --output site_public
+```
+
+## The *M. tuberculosis* H37Rv example
+
+`examples/tuberculosis/` rebuilds the original browser with current public data. Each script downloads into `data/`, which is never committed.
+
+```bash
+cd examples/tuberculosis
+python fetch_data.py               # six genomes from NCBI
+python -I build_expression.py      # GEO microarray compendium
+python categorize_samples.py       # condition classes
+python -I fetch_operons.py         # published operon maps
+python -I fetch_sites.py           # start sites and 3' ends
+ocb build config.yaml
+```
+
+| Part | Source |
+|---|---|
+| Reference | *M. tuberculosis* H37Rv, NC_000962.3 |
+| Related genomes | *M. leprae* TN, *M. avium* 104, *M. smegmatis* MC2 155, *Rhodococcus* sp. RHA1, *Streptomyces avermitilis* MA-4680 |
+| Expression | 3,148 public microarray samples from 130 GEO series, as deposited, z-scored within each series |
+| Operons | Roback et al. 2007 ([PMID 17652327](https://pubmed.ncbi.nlm.nih.gov/17652327/)); Uplekar et al. 2013 ([PMID 23222129](https://pubmed.ncbi.nlm.nih.gov/23222129/)); REMap, Pelly et al. 2016 ([PMID 27450008](https://pubmed.ncbi.nlm.nih.gov/27450008/)), local builds only because its data carry no reuse licence |
+| Start sites and 3' ends | Cortes et al. 2013 dRNA-seq ([PMID 24268774](https://pubmed.ncbi.nlm.nih.gov/24268774/)); D'Halluin et al. 2023 Term-seq ([PMID 37096044](https://pubmed.ncbi.nlm.nih.gov/37096044/)); Ju et al. 2024 SEnd-seq ([PMID 38418874](https://pubmed.ncbi.nlm.nih.gov/38418874/)) |
+| Domains | Pfam 39.0 (gathering thresholds) and COG via CDD 3.22 |
+
+## How it works
+
+1. **Ingest** reads the GenBank files: genes, products, strands, protein sequences.
+2. **Orthology** finds reciprocal best hits with DIAMOND between the reference and each related genome. Each reference gene gets at most one ortholog per genome, so paralogs and gene families are a known limitation.
+3. **Annotate** (optional) assigns Pfam domains with HMMER and COG categories with RPS-BLAST.
+4. **Correlate** normalizes the expression data and computes Pearson correlations between genes within 30 positions of each other, wrapping around circular chromosomes.
+5. **Operons** reads the operon prediction files.
+6. **Bundle** writes the site: one HTML page, the viewer script, and the data.
+
+## History
+
+This is a rebuild of the Operon Correlation Browser that ran on the Tuberculosis Database (TBDB) from about 2007. The original was assembled from Perl scripts, MATLAB-rendered images and one pre-drawn page per gene, and its source code is lost. This version reproduces the idea and the look, and generalizes it to any prokaryote.
 
 ## Development
 
 ```bash
 uv venv && uv pip install -e ".[dev]"
-.venv/bin/pytest
+.venv/bin/pytest                     # offline; DIAMOND tests skip if it is absent
 
-# Optional: headless viewer tests
+# Headless viewer tests
 uv pip install -e ".[viewer-test]" && .venv/bin/playwright install chromium
 
-# Build the synthetic test site and open site_synthetic/index.html
+# A small synthetic site, handy when working on the viewer
 .venv/bin/python -m ocb.synthetic site_synthetic
 ```
+
+## License
+
+MIT for the code. Data sets keep their own licenses: the Roback and Uplekar operon maps are CC BY-NC; the start-site and 3' end maps are CC BY. Cite the original publications when you use them.
