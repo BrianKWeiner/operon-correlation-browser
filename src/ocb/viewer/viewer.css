@@ -202,3 +202,5 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
 /* Operon bars center their operon when clicked */
 .opbar { cursor: pointer; }
 .opbar:hover, .opbar:focus { stroke: #000; stroke-width: 1.5; outline: none; }
+.genename.hl { fill: #000; font-weight: bold; }
+.gene.hl text { font-weight: 900; }

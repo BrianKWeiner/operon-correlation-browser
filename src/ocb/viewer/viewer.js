@@ -404,7 +404,8 @@
           "<br>" + b.unit.genes.length + " genes: " + esc(names) +
           "<br><span class='dim'>" + esc(tl.set.source || "") + "</span>" +
           "<br><span class='dim'>click to center this operon</span>";
-      }, function () { highlightGenes(view, b.unit.genes, true); }, function () { highlightGenes(view, b.unit.genes, false); });
+      }, function () { highlightGenes(view, b.unit.genes, true); outlineUnit(view, b.unit.genes, true); },
+      function () { highlightGenes(view, b.unit.genes, false); outlineUnit(view, b.unit.genes, false); });
       r.setAttribute("tabindex", "0");
       r.setAttribute("role", "button");
       r.setAttribute("aria-label", tl.set.name + " operon " + b.unit.id + ", " + b.unit.genes.length + " genes. Press Enter to center it");
@@ -550,10 +551,25 @@
   // ---- Highlighting ---------------------------------------------------------
   let geneNodes = [];
   const cmpByRef = new Map(); // reference gene id -> its ortholog tiles in the comparison rows
+  let nameNodes = [], triGeom = null;
+  /** Outline, in red, the part of the triangle where every diamond compares two genes of one unit. */
+  function outlineUnit(view, ids, on) {
+    if (!triGeom) return;
+    triGeom.guides.querySelectorAll(".unit-outline").forEach(function (n) { n.remove(); });
+    if (!on) return;
+    const cols = ids.map(function (id) { return view.colOf.get(id); }).filter(function (c) { return c !== undefined; });
+    if (cols.length < 2) return;
+    const lo = Math.min.apply(null, cols), hi = Math.max.apply(null, cols), y0 = triGeom.selfY;
+    const pts = [[X0 + lo * PITCH, y0], [(centerX(lo) + centerX(hi)) / 2, y0 - (hi - lo + 1) * DIAMOND_HH], [X0 + (hi + 1) * PITCH, y0]]
+      .map(function (p) { return p[0] + "," + p[1]; }).join(" ");
+    el("polygon", { points: pts, class: "unit-outline", fill: "none", stroke: "#000", "stroke-width": 4.5, "stroke-linejoin": "round" }, triGeom.guides);
+    el("polygon", { points: pts, class: "unit-outline", fill: "none", stroke: "#ff2a2a", "stroke-width": 2.5, "stroke-linejoin": "round" }, triGeom.guides);
+  }
   function highlightGenes(view, ids, on) {
     ids.forEach(function (id) {
       const c = view.colOf.get(id);
       if (c !== undefined && geneNodes[c]) geneNodes[c].classList.toggle("hl", on);
+      if (c !== undefined && nameNodes[c]) nameNodes[c].classList.toggle("hl", on);
       (cmpByRef.get(id) || []).forEach(function (n) { n.classList.toggle("hl", on); });
     });
   }
@@ -703,6 +719,8 @@
       class: "pin", transform: "translate(" + vx + ",0)" }, clip);
     const tri = el("g", { "clip-path": "url(#tri-clip)" }, svg);
     const guides = el("g", { "pointer-events": "none" }, svg);
+    triGeom = { selfY: selfY, guides: guides };
+    nameNodes = [];
     geneNodes = [];
     diamonds = new Map();
     if (!/^\d+,\d+$/.test(focusKey)) focusKey = HALF + "," + (HALF + 1);
@@ -769,6 +787,7 @@
       geneNodes[c] = node;
       if (g.name && g.name !== g.id) {
         const nm = el("text", { x: centerX(c), y: geneY + GENE_H + 9, "text-anchor": "middle", class: "genename" }, svg);
+        nameNodes[c] = nm;
         nm.textContent = g.name.length > 11 ? g.name.slice(0, 10) + "…" : g.name;
       }
       hover(node, function () {

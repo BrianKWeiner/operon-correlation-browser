@@ -191,6 +191,9 @@ def test_viewer_click_operon_bar_centers_it(page):
     pg.evaluate("location.hash = '#SYN0068'")
     pg.wait_for_timeout(100)
     bar = pg.locator("#main .opbar").first
+    bar.hover()
+    assert pg.locator(".unit-outline").count() == 2  # red triangle over the unit's diamonds
+    assert pg.locator(".genename.hl, #main .gene.hl").count() >= 2
     bar.click()
     pg.wait_for_timeout(100)
     data = pg.evaluate("""() => {
