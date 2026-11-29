@@ -436,14 +436,9 @@ def test_viewer_header_and_genome_dial(page):
     """The organism leads the page, the browser title is black, and the genome dial marks where
     the centred gene sits and jumps there when clicked."""
     pg, errors = page
-    org = pg.locator("#org-name")
-    assert org.inner_text() == pg.evaluate("window.OCB_DATA.reference.display_name")
     assert pg.evaluate("getComputedStyle(document.getElementById('title')).color") == "rgb(0, 0, 0)"
-    # The organism sits above the browser title in the document.
-    assert pg.evaluate(
-        "document.getElementById('org-name').compareDocumentPosition("
-        "document.getElementById('title')) & Node.DOCUMENT_POSITION_FOLLOWING"
-    ) != 0
+    # The organism is named once, inside the dial, not again in the top bar.
+    assert pg.locator("#org-name").count() == 0
     # The status line names the gene and no longer counts it out of the total.
     status = pg.locator("#center-status").inner_text()
     assert status.startswith("Centered on") and " of " not in status
@@ -456,16 +451,60 @@ def test_viewer_header_and_genome_dial(page):
     # The organism is named inside the oval, abbreviated.
     full = pg.evaluate("window.OCB_DATA.reference.display_name")
     assert any(t.startswith(full.split()[0][0] + ". ") for t in texts), texts
+    assert pg.evaluate(
+        "document.querySelector('#genome-dial text').getAttribute('font-style')"
+    ) == "italic", "the organism is italicised, as a species name should be"
     # Landmark arcs and their colour key, when the build has gene classes.
     if pg.evaluate("!!window.OCB_DATA.gene_classes"):
         n_cl = pg.evaluate("window.OCB_DATA.gene_classes.clusters.length")
         assert pg.locator("#genome-dial .dial-mark").count() == n_cl
         assert pg.locator("#dial-key .dk-row").count() == pg.evaluate(
             "window.OCB_DATA.gene_classes.legend.length")
-    before = pg.evaluate("location.hash")
+    # Centre near the origin, then click the far side of the outline: it must move away.
+    first = pg.evaluate("window.OCB_DATA.reference.replicons[0].genes[0].id")
+    pg.evaluate(f"location.hash = '#{first}'")
+    pg.wait_for_timeout(250)
     box = dial.bounding_box()
-    # Click the far side of the face; it must move somewhere else on the chromosome.
-    pg.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] - 4)
-    pg.wait_for_timeout(300)
-    assert pg.evaluate("location.hash") != before
+    pg.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] * 0.82)
+    pg.wait_for_timeout(350)
+    assert pg.evaluate("location.hash").lstrip("#").split("&")[0] != first
+
+    # Clicking a landmark lands on the middle of that cluster, not its first gene.
+    if pg.evaluate("!!window.OCB_DATA.gene_classes"):
+        cl = pg.evaluate("window.OCB_DATA.gene_classes.clusters[0]")
+        pt = pg.evaluate(
+            """(sel) => {
+                const g = document.querySelector(sel), path = g.querySelector('path');
+                const p = path.getPointAtLength(path.getTotalLength() / 2);
+                const svg = document.getElementById('genome-dial');
+                const b = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal;
+                return {x: b.left + (p.x / vb.width) * b.width,
+                        y: b.top + (p.y / vb.height) * b.height};
+            }""",
+            f"#genome-dial .dial-mark[aria-label^=\"{cl['label']}: {cl['n']} genes\"]",
+        )
+        pg.mouse.click(pt["x"], pt["y"])
+        pg.wait_for_timeout(350)
+        landed = pg.evaluate("location.hash").lstrip("#").split("&")[0]
+        ids = pg.evaluate("window.OCB_DATA.reference.replicons[0].genes.map(g => g.id)")
+        i0, i1 = ids.index(cl["first"]), ids.index(cl["last"])
+        assert i0 <= ids.index(landed) <= i1, (landed, cl["first"], cl["last"])
+    assert not errors
+
+
+def test_viewer_names_genes_the_data_set_never_measured(page):
+    """A blank diamond says which gene is unmeasured rather than only 'no data'."""
+    pg, errors = page
+    nd = pg.evaluate("window.OCB_DATA.correlations.datasets[0].no_data || []")
+    assert isinstance(nd, list)
+    if not nd:
+        pytest.skip("this fixture measures every gene")
+    gene = nd[0]
+    pg.evaluate(f"location.hash = '#{gene}'")
+    pg.wait_for_timeout(250)
+    labels = pg.evaluate(
+        "Array.from(document.querySelectorAll('#main [aria-label]'))"
+        f".map(n => n.getAttribute('aria-label')).filter(t => t.includes('{gene}'))"
+    )
+    assert any("not measured" in t for t in labels), labels
     assert not errors

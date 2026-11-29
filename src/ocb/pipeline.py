@@ -927,6 +927,24 @@ def _gene_classes(cfg: Config, ref: list[Replicon], log=print) -> list[dict] | N
             "min_run": min_run, "clusters": out}  # fmt: skip
 
 
+def _genes_without_data(cfg: Config, d: dict) -> list[str]:
+    """Genes with no measured value anywhere in this data set.
+
+    Worth naming in the viewer: with ``gene_row: all`` the row carries tRNA, rRNA and ncRNA genes
+    that these platforms never measure, and every diamond touching one is blank. Saying which gene
+    is missing beats a bare "no data".
+    """
+    path = cfg.work_dir / f"{d['key']}.values.npz"
+    if not path.exists():
+        return []
+    import numpy as np
+
+    z = np.load(path)
+    vals, genes = z["values"], [str(g) for g in z["genes"]]
+    empty = ~np.isfinite(vals).any(axis=1)
+    return [g for g, e in zip(genes, empty, strict=True) if e]
+
+
 def stage_bundle(cfg: Config, log=print, public: bool = False) -> Path:
     ref = read_tables(cfg.work_dir, cfg.reference.key)
     comps = [(c, read_tables(cfg.work_dir, c.key)) for c in cfg.comparisons]
@@ -951,6 +969,7 @@ def stage_bundle(cfg: Config, log=print, public: bool = False) -> Path:
             "key": d["key"], "name": d["name"], "source": str(d.get("source", "")),
             "short_name": str(d.get("short_name") or d["name"]),
             "flagged": _read_flagged(cfg, d),
+            "no_data": _genes_without_data(cfg, d),
             "k": band["k"], "bands": band["bands"],
             "samples": st.get("samples"), "genes_with_data": st.get("genes_with_data"),
         })  # fmt: skip
