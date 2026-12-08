@@ -1,0 +1,204 @@
+# Operon Correlation Browser: Escherichia coli K-12 MG1655 demo.
+# Run `python fetch_data.py` first, then `ocb build config.yaml`.
+# Paths are relative to this file.
+#
+# Accessions, assembly versions and the locus-tag qualifiers below were checked
+# against NCBI on 2026-12-08. Every comparison row was inspected for which
+# qualifier actually carries the tag the literature uses, because RefSeq has
+# re-tagged several of these records.
+
+title: Operon Correlation Browser
+
+gene_row: all
+output: site
+work_dir: work
+gene_pages: true
+
+reference:
+  key: eco
+  name: Escherichia coli K-12 MG1655
+  genbank: data/NC_000913.3.gbk.gz
+  id_qualifiers: [locus_tag]          # b-numbers (b0001) ARE the RefSeq locus_tag here
+  topology: circular
+
+# Rows are ordered by orthologs retained against the reference, measured by the
+# orthology stage on 2026-12-08, not by taxonomic distance. The two differ, and
+# the counts are what the rows actually show.
+#
+# Pseudomonas (40.3%) sits above Vibrio (38.9%) even though it is the more
+# distant of the two. Reciprocal best hits are one-to-one, so a reduced genome
+# caps how many orthologs can be found whatever its divergence: Vibrio carries
+# 3714 genes against Pseudomonas' 5697. Ortholog count therefore measures
+# divergence and genome size together, which is worth saying out loud in any
+# figure caption built from these rows.
+comparisons:
+  # 68.7%. ~99% identity, so absence is visible: ~700 pseudogenes and IS-mediated
+  # inversions against a near-identical background. Shigella sits inside E. coli.
+  - key: sfl
+    name: Shigella flexneri 2a str. 301
+    genbank: data/NC_004337.2.gbk.gz
+    id_qualifiers: [locus_tag]          # SF0001
+  # 67.9%. Same family, other genus: large-scale colinearity still holds.
+  - key: stm
+    name: Salmonella enterica serovar Typhimurium LT2
+    genbank: data/NC_003197.2.gbk.gz
+    id_qualifiers: [locus_tag]          # STM0001
+  # 65.6%. Same depth as Salmonella: the within-depth control, and the two
+  # agree to 2.3 points, which is the evidence that the control works.
+  - key: kpn
+    name: Klebsiella pneumoniae MGH 78578
+    genbank: data/NC_009648.1.gbk.gz
+    id_qualifiers: [old_locus_tag, locus_tag]   # KPN_00001; RefSeq now KPN_RS*
+  # 50.6%. Other family: colinearity begins failing, and a second independent
+  # reductive decay event to set against Shigella's.
+  - key: ype
+    name: Yersinia pestis CO92
+    genbank: data/NC_003143.1.gbk.gz
+    id_qualifiers: [old_locus_tag, locus_tag]   # YPO0001; RefSeq now YPO_RS*
+  # 40.3%. Other order, large environmental genome: operon-level conservation
+  # only. Ranks above Vibrio on count despite being the more distant row.
+  - key: pae
+    name: Pseudomonas aeruginosa PAO1
+    genbank: data/NC_002516.2.gbk.gz
+    id_qualifiers: [locus_tag]          # PA0001
+  # 38.9%. Other order: synteny becomes local only. Two chromosomes.
+  - key: vch
+    name: Vibrio cholerae N16961
+    genbank: [data/NC_002505.1.gbk.gz, data/NC_002506.1.gbk.gz]
+    # Two old_locus_tag values per gene, VC0002 then VC_0002; ingest takes the
+    # first, which is the form the literature uses. No rewrite needed.
+    id_qualifiers: [old_locus_tag, locus_tag]
+  # 35.3%. Other class (Betaproteobacteria): the detection floor. Two chromosomes.
+  - key: bps
+    name: Burkholderia pseudomallei K96243
+    genbank: [data/NC_006350.1.gbk.gz, data/NC_006351.1.gbk.gz]
+    id_qualifiers: [old_locus_tag, locus_tag]   # BPSL0001; RefSeq now BPS_RS*
+
+display:
+  genes_in_view: 21
+  color_min: -0.6
+  color_max: 1.0
+  auto_flip: true
+
+# Reciprocal best hits with DIAMOND. The same permissive settings the TB demo
+# needed for Streptomyces: Burkholderia is a different class from E. coli, and
+# at that depth a stricter identity floor silently empties the bottom row.
+orthology:
+  evalue: 1.0e-5
+  min_identity: 25
+  min_coverage: 50
+  sensitivity: more-sensitive
+
+# Expression: public GEO series only, built the same way as the TB demo, so the
+# correlation layer is comparable across organisms.
+#
+# Pool size as of 2026-12-08, from the same esearch terms the builders use:
+#   "Escherichia coli K-12"[Organism]  258 array GSE, 309 RNA-seq GSE
+# For reference the TB demo drew on 204 array and 243 RNA-seq GSE, so K-12 is
+# the deeper compendium of the two.
+#
+# Widening to "Escherichia coli"[Organism] reaches 602 array and 846 RNA-seq GSE,
+# but those series use B, W3110, BW25113 and pathogen tags. Harvesting them needs
+# a locus-tag mapper onto b-numbers, the same job bovis_map.py does for BCG in the
+# TB demo. Left out of v1 deliberately.
+#
+# IMPORTANT: every operon-pair AUC below must be MEASURED by
+# check_expression_null.py on this compendium before it is quoted. The TB demo's
+# values (0.92 RNA-seq, 0.93 combined) are specific to that organism and must not
+# be copied here.
+expression:
+  - key: rnaseq
+    name: GEO RNA-seq compendium
+    short_name: RNA-seq
+    matrix: data/expression_rnaseq.tsv.gz
+    samples: data/expression_rnaseq_categories.tsv
+    center_by: gse
+    scale: zscore
+    min_group_size: 3
+    min_shared_samples: 10
+    categories: data/expression_rnaseq_categories.tsv
+    flagged_series: data/expression_rnaseq_flags.tsv
+    source: "Public E. coli K-12 RNA-seq series from NCBI GEO: counts as log2(CPM+1), TPM/FPKM as log2(x+1), z-scored per gene within each series (operon-pair AUC: TO BE MEASURED)"
+  - key: microarray
+    name: GEO microarray compendium
+    short_name: Microarray
+    matrix: data/expression_microarray.tsv.gz
+    samples: data/expression_microarray_samples.tsv
+    center_by: gse
+    scale: zscore
+    min_group_size: 3
+    min_shared_samples: 10
+    categories: data/expression_microarray_categories.tsv
+    source: "Public E. coli K-12 microarray series from NCBI GEO, values as deposited, z-scored per gene within each series"
+  - key: combined
+    name: GEO microarray + RNA-seq
+    short_name: Combined
+    matrix: data/expression_combined.tsv.gz
+    samples: data/expression_combined_categories.tsv
+    center_by: gse
+    scale: zscore
+    min_group_size: 3
+    min_shared_samples: 10
+    categories: data/expression_combined_categories.tsv
+    flagged_series: data/expression_rnaseq_flags.tsv
+    source: "Microarray and RNA-seq compendia side by side; each series z-scored separately, so platforms combine (operon-pair AUC: TO BE MEASURED)"
+
+# Published operon / transcription-unit maps, converted by fetch_operons.py.
+# PENDING: source licences are being verified. RegulonDB and EcoCyc both carry
+# reuse restrictions that decide whether a set gets `redistribute: false`, which
+# is what `ocb build --public` honours. Do not ship until each line below names a
+# licence that was read, not assumed.
+operon_sets: []
+
+annotation:
+  pfam: true
+  cog: true
+  alphafold: true
+
+# Transcription start sites and 3' ends (fetch_sites.py). PENDING: candidate
+# sources are Cappable-seq (Ettwiller 2016), Thomason 2015 dRNA-seq and
+# SEnd-seq (Ju 2019/2024). Only CC BY sets go in.
+site_sets: []
+
+# Landmarks on the genome dial: runs of neighbouring genes in the same broad
+# class. Patterns match the gene name first, then the product. These are the
+# E. coli equivalents of the TB demo's classes; the TB-specific ones (PE/PPE,
+# ESX, Mce, polyketide) have no counterpart here and are replaced.
+gene_classes:
+  min_run: 3
+  classes:
+    - label: Ribosomal proteins
+      color: "#1f77b4"
+      name_pattern: "^(rpl|rps|rpm)"
+      product_pattern: "ribosomal protein"
+    - label: Amino acid biosynthesis
+      color: "#2ca02c"
+      name_pattern: "^(his|trp|leu|ilv|arg|lys|met|thr|pro|ser|gln|glt|aro|cys|asp|asn|dap)[A-Z0-9]"
+    - label: Energy (ATP synthase, NADH, cytochromes)
+      color: "#ff7f0e"
+      name_pattern: "^(atp|nuo|ndh|cyo|cyd|sdh|frd|nar|nap|nuo)[A-Z0-9]?"
+      product_pattern: "(ATP synthase|NADH dehydrogenase|cytochrome|succinate dehydrogenase|fumarate reductase)"
+    - label: Flagellar and chemotaxis
+      color: "#9467bd"
+      name_pattern: "^(flg|fli|flh|mot|che|tar|tsr)[A-Z0-9]"
+      product_pattern: "(flagell|chemotaxis)"
+    - label: Chaperones and heat shock
+      color: "#e377c2"
+      name_pattern: "^(dna[JK]|gro[ELS]|grp|htp|ibp|clp|hsl|lon)[A-Z0-9]?"
+      product_pattern: "(chaperone|heat shock)"
+    - label: LPS and outer membrane
+      color: "#8c564b"
+      name_pattern: "^(lpt|lpx|waa|rfa|rfb|omp|bam|lol)[A-Z0-9]"
+      product_pattern: "(lipopolysaccharide|outer membrane)"
+    - label: Prophage and mobile elements
+      color: "#7f7f7f"
+      name_pattern: "^(ins|int[A-Z]|yd[a-z]{2})"
+      product_pattern: "(transposase|integrase|phage|IS[0-9])"
+    - label: Toxin-antitoxin
+      color: "#17becf"
+      name_pattern: "^(rel[BE]|maz[EF]|chp|yef|din|hig[AB]|mqs)"
+      product_pattern: "(toxin|antitoxin)"
+
+# PENDING: ChIP-exo / ChIP-seq binding. The TB demo uses Minch 2015, which pairs
+# ChIP-seq with matched overexpression. The E. coli analogue is more scattered;
+# candidate sources being checked before this section is written.

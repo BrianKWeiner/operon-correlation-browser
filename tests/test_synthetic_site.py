@@ -747,3 +747,30 @@ def test_viewer_class_key_appears_on_hover(page):
     pg.wait_for_timeout(300)
     assert pg.evaluate(opacity) == "0"
     assert not errors
+
+
+def test_viewer_search_hint_names_a_real_gene(page):
+    """The search hint used to name Rv1304/atpB, which is wrong for every genome but one.
+    It now names a gene taken from the loaded annotation, so the viewer carries no
+    organism-specific text."""
+    pg, errors = page
+    box = pg.locator("#search-box")
+    placeholder = box.get_attribute("placeholder")
+    title = box.get_attribute("title")
+    assert "Rv" not in placeholder, "the placeholder must not name one organism's tag style"
+    assert "locus tag" in placeholder
+    assert "Rv1304" not in title and "atpB" not in title
+    example = pg.evaluate(
+        """() => {
+          const t = document.getElementById('search-box').title;
+          const m = t.match(/e\\.g\\. ([^,]+),/);
+          return m ? m[1] : null;
+        }"""
+    )
+    if example is None:
+        pytest.skip("this fixture has no named gene with a product")
+    # The named example must be a gene the search can actually find.
+    pg.fill("#search-box", example)
+    pg.wait_for_timeout(250)
+    assert pg.locator("#search-list li").count() > 0, f"{example} is in the hint but not findable"
+    assert not errors

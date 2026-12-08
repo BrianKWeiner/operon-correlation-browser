@@ -1,0 +1,215 @@
+# Operon Correlation Browser: Bacillus subtilis subsp. subtilis str. 168 demo.
+# Run `python fetch_data.py` first, then `ocb build config.yaml`.
+# Paths are relative to this file.
+#
+# Accessions, assembly versions and the locus-tag qualifiers below were checked
+# against NCBI on 2026-12-08. Every comparison row was inspected for which
+# qualifier actually carries the tag the literature uses, because RefSeq has
+# re-tagged most of these records.
+
+title: Operon Correlation Browser
+
+gene_row: all
+output: site
+work_dir: work
+gene_pages: true
+
+reference:
+  key: bsu
+  name: Bacillus subtilis subsp. subtilis str. 168
+  genbank: data/NC_000964.3.gbk.gz
+  # The classic tag the literature, SubtiWiki and Nicolas 2012 all use is BSU00010.
+  # RefSeq's current locus_tag is BSU_00010, with an underscore; the classic form
+  # survives only as old_locus_tag. Order matters: old_locus_tag must come first,
+  # or every downstream table keyed on BSU00010 will fail to join.
+  id_qualifiers: [old_locus_tag, locus_tag]
+  topology: circular
+
+# Rows are ordered by orthologs retained against the reference, measured by the
+# orthology stage on 2026-12-08, not by taxonomic distance. The two differ here
+# more sharply than in the E. coli demo.
+#
+# C. difficile (26.2%) sits above S. pneumoniae (20.1%) even though it is the
+# deepest row in the set, a different class. Reciprocal best hits are one-to-one,
+# so a reduced genome caps how many orthologs can be found whatever its
+# divergence: S. pneumoniae carries 2211 genes against C. difficile's 3969.
+# Ortholog count therefore measures divergence and genome size together.
+#
+# Unlike the TB ladder, row 1 is an industrial relative rather than a decaying
+# one: B. subtilis has no congeneric obligate reduced pathogen, so the reduction
+# signal first appears at S. aureus, confounded with the family change.
+comparisons:
+  # 67.2%. Same genus: near-colinear, the industrial close relative.
+  - key: bli
+    name: Bacillus licheniformis DSM 13
+    genbank: data/NC_006270.3.gbk.gz
+    id_qualifiers: [old_locus_tag, locus_tag]   # BL00076; RefSeq now TRNA_RS*
+  # 50.5%. Same genus, cereus group: core synteny intact plus ~1 Mb of added content,
+  # so this row shows gain where Shigella-like rows show loss.
+  - key: ban
+    name: Bacillus anthracis str. Ames Ancestor
+    genbank: data/NC_007530.2.gbk.gz
+    id_qualifiers: [old_locus_tag, locus_tag]   # GBAA0001 first, then GBAA_0001
+  # 32.1%. Other family, same order: reduced to 2.9 Mb, colinearity partly retained.
+  - key: lmo
+    name: Listeria monocytogenes EGD-e
+    genbank: data/NC_003210.1.gbk.gz
+    id_qualifiers: [locus_tag]          # lmo0001
+  # 30.0%. Other family, same order: 2.8 Mb, large rearrangements. Reduction and
+  # pathogenicity arrive together here.
+  - key: sau
+    name: Staphylococcus aureus subsp. aureus NCTC 8325
+    genbank: data/NC_007795.1.gbk.gz
+    id_qualifiers: [locus_tag]          # SAOUHSC_00001
+  # 26.7%. Other order (Lactobacillales): local synteny only.
+  - key: efa
+    name: Enterococcus faecalis V583
+    genbank: data/NC_004668.1.gbk.gz
+    id_qualifiers: [old_locus_tag, locus_tag]   # EF0001 first, then EF_0001
+  # 26.2%. Other class (Clostridia): the deepest split inside Bacillota, yet it
+  # outranks S. pneumoniae on count because it kept a 4 Mb genome.
+  - key: cdi
+    name: Clostridioides difficile 630
+    genbank: data/NC_009089.1.gbk.gz
+    id_qualifiers: [old_locus_tag, locus_tag]   # CD630_00010; RefSeq now CD630_RS*
+  # 20.1%. Other order, heavily reduced to 2.1 Mb: operons survive, gene order
+  # does not. The floor of this set by orthologs retained.
+  - key: spn
+    name: Streptococcus pneumoniae TIGR4
+    genbank: data/NC_003028.3.gbk.gz
+    id_qualifiers: [old_locus_tag, locus_tag]   # SP_0001; RefSeq now SP_RS*
+
+display:
+  genes_in_view: 21
+  color_min: -0.6
+  color_max: 1.0
+  auto_flip: true
+
+# Reciprocal best hits with DIAMOND. C. difficile is a different class from
+# B. subtilis, so the permissive floor the TB demo needed for Streptomyces
+# applies here too. GC content also swings widely across this set
+# (B. subtilis 43%, C. difficile 29%), which protein-level search absorbs.
+orthology:
+  evalue: 1.0e-5
+  min_identity: 25
+  min_coverage: 50
+  sensitivity: more-sensitive
+
+# Expression: public GEO series only, built the same way as the TB demo, so the
+# correlation layer is comparable across organisms.
+#
+# Pool size as of 2026-12-08, from the same esearch terms the builders use:
+#   "Bacillus subtilis"[Organism]  154 array GSE, 119 RNA-seq GSE
+# This is the thinnest of the three demos: the TB demo drew on 204 array and 243
+# RNA-seq GSE, and E. coli K-12 on 258 and 309. Expect fewer usable pairs after
+# the min_shared_samples filter, and check that before promising a dense triangle.
+# The Nicolas 2012 condition-dependent compendium is the single most valuable
+# series here because of its condition breadth; confirm it survives the filters.
+#
+# IMPORTANT: every operon-pair AUC below must be MEASURED by
+# check_expression_null.py on this compendium before it is quoted. The TB demo's
+# values are specific to that organism and must not be copied here.
+expression:
+  - key: rnaseq
+    name: GEO RNA-seq compendium
+    short_name: RNA-seq
+    matrix: data/expression_rnaseq.tsv.gz
+    samples: data/expression_rnaseq_categories.tsv
+    center_by: gse
+    scale: zscore
+    min_group_size: 3
+    min_shared_samples: 10
+    categories: data/expression_rnaseq_categories.tsv
+    flagged_series: data/expression_rnaseq_flags.tsv
+    source: "Public B. subtilis RNA-seq series from NCBI GEO: counts as log2(CPM+1), TPM/FPKM as log2(x+1), z-scored per gene within each series (operon-pair AUC: TO BE MEASURED)"
+  - key: microarray
+    name: GEO microarray compendium
+    short_name: Microarray
+    matrix: data/expression_microarray.tsv.gz
+    samples: data/expression_microarray_samples.tsv
+    center_by: gse
+    scale: zscore
+    min_group_size: 3
+    min_shared_samples: 10
+    categories: data/expression_microarray_categories.tsv
+    source: "Public B. subtilis microarray series from NCBI GEO, values as deposited, z-scored per gene within each series"
+  - key: combined
+    name: GEO microarray + RNA-seq
+    short_name: Combined
+    matrix: data/expression_combined.tsv.gz
+    samples: data/expression_combined_categories.tsv
+    center_by: gse
+    scale: zscore
+    min_group_size: 3
+    min_shared_samples: 10
+    categories: data/expression_combined_categories.tsv
+    flagged_series: data/expression_rnaseq_flags.tsv
+    source: "Microarray and RNA-seq compendia side by side; each series z-scored separately, so platforms combine (operon-pair AUC: TO BE MEASURED)"
+
+# Published operon / transcription-unit maps, converted by fetch_operons.py.
+# PENDING: source licences are being verified. The leading candidate is the
+# Nicolas et al. 2012 Science transcription-unit segmentation, which is the
+# closest analogue to REMap in the TB demo because it is condition-resolved and
+# so gives more than one operon track. SubtiWiki and DBTBS are the other
+# candidates. Do not ship until each line names a licence that was read, not
+# assumed; that is what decides `redistribute: false` and therefore what
+# `ocb build --public` omits.
+operon_sets: []
+
+annotation:
+  pfam: true
+  cog: true
+  alphafold: true
+
+# Transcription start sites and 3' ends (fetch_sites.py). PENDING: candidates are
+# the ~2935 promoters mapped by Nicolas 2012 and any Term-seq 3' end set
+# (Dar et al. 2016 covered B. subtilis). Only CC BY sets go in.
+site_sets: []
+
+# Landmarks on the genome dial: runs of neighbouring genes in the same broad
+# class. Patterns match the gene name first, then the product. Sporulation and
+# competence replace the TB demo's PE/PPE, ESX and Mce classes: they are the
+# signature multi-gene programs of this organism and they sit in long runs.
+gene_classes:
+  min_run: 3
+  classes:
+    - label: Ribosomal proteins
+      color: "#1f77b4"
+      name_pattern: "^(rpl|rps|rpm)"
+      product_pattern: "ribosomal protein"
+    - label: Amino acid biosynthesis
+      color: "#2ca02c"
+      name_pattern: "^(his|trp|leu|ilv|arg|lys|met|thr|pro|ser|gln|glt|aro|cys|asp|asn|dap)[A-Z0-9]"
+    - label: Energy (ATP synthase, NADH, cytochromes)
+      color: "#ff7f0e"
+      name_pattern: "^(atp|ndh|qcr|cta|cyd|qox|sdh|nar|frd)[A-Z0-9]?"
+      product_pattern: "(ATP synthase|NADH dehydrogenase|cytochrome|succinate dehydrogenase)"
+    - label: Sporulation
+      color: "#9467bd"
+      name_pattern: "^(spo|ger|cot|ssp|sig[EFGK]|kin[A-E]|cwl|saf|yqf)[A-Z0-9]?"
+      product_pattern: "(sporulation|spore coat|germination)"
+    - label: Competence and DNA uptake
+      color: "#e377c2"
+      name_pattern: "^(com|med|rec[A]|add|nin)[A-Z0-9]"
+      product_pattern: "(competence|DNA uptake)"
+    - label: Flagellar and chemotaxis
+      color: "#17becf"
+      name_pattern: "^(flg|fli|flh|mot|che|hag|tlp)[A-Z0-9]"
+      product_pattern: "(flagell|chemotaxis)"
+    - label: Antibiotic and secondary metabolite synthesis
+      color: "#8c564b"
+      name_pattern: "^(srf|pps|bac|dhb|sun|sbo|alb|yvi)[A-Z0-9]"
+      product_pattern: "(surfactin|bacilysin|subtilosin|nonribosomal peptide|polyketide)"
+    - label: Prophage and mobile elements
+      color: "#7f7f7f"
+      name_pattern: "^(xkd|xep|xly|yqa|yqb|skin)"
+      product_pattern: "(phage|transposase|integrase)"
+    - label: Cell wall and teichoic acid
+      color: "#c400a0"
+      name_pattern: "^(tag|tua|dlt|mur|pbp|pon|lyt)[A-Z0-9]"
+      product_pattern: "(teichoic acid|peptidoglycan|penicillin-binding)"
+
+# PENDING: ChIP-seq binding. No published multi-regulator ChIP-seq compendium
+# comparable to Minch 2015 is confirmed for B. subtilis yet; SubtiWiki's curated
+# regulon set may be the practical substitute, which is curation rather than one
+# experiment and must be labelled as such if used.

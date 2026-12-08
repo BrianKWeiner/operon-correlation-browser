@@ -45,6 +45,20 @@ def _gene(gid, name, product, start, end, strand, gtype="CDS", pseudo=False):
     }
 
 
+# Products for the genes that get a name. Real annotation works this way round: a gene
+# with a name has been characterised and carries a described product, while an unnamed
+# one stays "hypothetical protein". The viewer's search hint looks for such a gene.
+NAMED_PRODUCTS = [
+    "ATP synthase subunit beta",
+    "DNA gyrase subunit A",
+    "chaperone protein",
+    "glutamine synthetase",
+    "ribosomal protein S12",
+    "succinate dehydrogenase flavoprotein",
+    "acyl carrier protein",
+]
+
+
 def _make_reference(rng):
     """Lay out true operons (runs of same-strand genes) along a circular replicon."""
     genes, operons = [], []
@@ -60,7 +74,12 @@ def _make_reference(rng):
             start, end = pos, pos + length - 1
             gid = f"SYN{idx + 1:04d}" + ("c" if strand == "-" else "")
             name = f"syn{chr(65 + idx % 26)}{idx // 26}" if rng.random() < 0.4 else ""
-            genes.append(_gene(gid, name, f"hypothetical protein {idx + 1}", start, end, strand))
+            product = (
+                NAMED_PRODUCTS[idx % len(NAMED_PRODUCTS)]
+                if name
+                else f"hypothetical protein {idx + 1}"
+            )
+            genes.append(_gene(gid, name, product, start, end, strand))
             members.append(idx)
             idx += 1
             gap = int(rng.integers(-20, 40)) if m < size - 1 else int(rng.integers(60, 400))

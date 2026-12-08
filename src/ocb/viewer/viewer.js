@@ -3244,6 +3244,26 @@
         words: product.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean) });
     });
   });
+  /**
+   * Name a real gene of this genome in the search hint, instead of a hard-coded one.
+   * The three examples (locus tag, gene name, product words) are all taken from the
+   * same gene, so the hint reads as one worked example. A genome whose annotation
+   * carries no named gene with a product keeps the plain hint from index.html.
+   */
+  (function searchHint() {
+    const input = document.getElementById("search-box");
+    if (!input) return;
+    const pick = searchIndex.find(function (e) {
+      const g = e.g;
+      return g.name && g.name !== g.id && g.product &&
+        g.name.length <= 6 && g.product.length <= 34 &&
+        !/^(hypothetical|uncharacteri[sz]ed|putative|conserved)/i.test(g.product);
+    });
+    if (!pick) return;
+    const g = pick.g;
+    input.title = "Find a gene by locus tag, gene name or product words, e.g. " +
+      g.id + ", " + g.name + ", " + g.product + " (shortcut: /)";
+  })();
   /** Ranked matches: locus tag, then gene name, then every typed word starting a product word. */
   function suggestions(q, limit) {
     q = q.trim().toLowerCase();
