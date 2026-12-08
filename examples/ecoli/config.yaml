@@ -143,12 +143,18 @@ expression:
     flagged_series: data/expression_rnaseq_flags.tsv
     source: "Microarray and RNA-seq compendia side by side; each series z-scored separately, so platforms combine (operon-pair AUC: TO BE MEASURED)"
 
-# Published operon / transcription-unit maps, converted by fetch_operons.py.
-# PENDING: source licences are being verified. RegulonDB and EcoCyc both carry
-# reuse restrictions that decide whether a set gets `redistribute: false`, which
-# is what `ocb build --public` honours. Do not ship until each line below names a
-# licence that was read, not assumed.
-operon_sets: []
+# Published operon maps, converted by fetch_operons.py. Licences were read, not
+# assumed; see that script's docstring for why RegulonDB is absent (its EULA bars
+# serving, derivative works and disclosure) and why EcoCyc is not here yet (it is
+# redistributable, but the flat files come through a request form).
+operon_sets:
+  - key: odb4
+    letter: O
+    color: "#2e7d32"
+    pmid: 21051344
+    name: ODB4 curated
+    file: data/operons/odb4.tsv
+    source: "Operon DataBase v4 (operondb.jp), CC BY 4.0. 2,843 literature-curated operons for K-12 MG1655, each traced to a PMID. Members are b-numbers, which are the primary locus_tag of NC_000913.3, so no coordinate lifting is involved. Curation of published experiments, not a genome-wide prediction: coverage is uneven and absence of an operon call is not evidence against one."
 
 annotation:
   pfam: true

@@ -147,14 +147,26 @@ expression:
     source: "Microarray and RNA-seq compendia side by side; each series z-scored separately, so platforms combine (operon-pair AUC: TO BE MEASURED)"
 
 # Published operon / transcription-unit maps, converted by fetch_operons.py.
-# PENDING: source licences are being verified. The leading candidate is the
-# Nicolas et al. 2012 Science transcription-unit segmentation, which is the
-# closest analogue to REMap in the TB demo because it is condition-resolved and
-# so gives more than one operon track. SubtiWiki and DBTBS are the other
-# candidates. Do not ship until each line names a licence that was read, not
-# assumed; that is what decides `redistribute: false` and therefore what
-# `ocb build --public` omits.
-operon_sets: []
+# Listed curated-first. Licences were read, not assumed; see that script's
+# docstring for the full reasoning, including why the Nicolas et al. 2012
+# condition-resolved units are absent despite being the closest analogue to
+# REMap in the TB example.
+operon_sets:
+  - key: odb4
+    letter: O
+    color: "#2e7d32"
+    pmid: 21051344
+    name: ODB4 curated
+    file: data/operons/odb4.tsv
+    source: "Operon DataBase v4 (operondb.jp), CC BY 4.0. 658 literature-curated operons, each traced to a PMID, keyed on the classic BSU tags. Curation of published experiments, not a genome-wide prediction: it covers 1,100 of 4,536 genes, and absence of an operon call is not evidence against one."
+  - key: bsgatlas
+    letter: B
+    color: "#1f6fb4"
+    redistribute: false   # mixed upstream terms; see below
+    pmid: 33404405
+    name: BSGatlas transcripts
+    file: data/operons/bsgatlas.tsv
+    source: "BSGatlas v1.1 (Geissler et al. 2021, Microb Genom 7:000524), 4,351 transcripts on NC_000964.3. Transcripts rather than operon features, because only transcripts carry both their member genes and their provenance. Derived data, not for redistribution: of 4,517 transcripts only 999 come solely from sources cleared for reuse, while 1,801 name DBTBS (author copyright) and 3,326 name SubtiWiki (no first-party licence statement exists; a permission request is outstanding). A gene may appear in several transcripts of one operon, which is the suboperon structure, not a duplicate call."
 
 annotation:
   pfam: true
