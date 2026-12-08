@@ -58,6 +58,10 @@ from pathlib import Path
 
 import pandas as pd
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+
+from ocb.sources import Liftover  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "data" / "sites"
 RAW = OUT / "raw"
@@ -259,40 +263,6 @@ def compare_versions(ref: str) -> str:
         raise RuntimeError("NC_000962.2 and .3 differ in length: positions would need a liftover")
     diffs = sum(a != b for a, b in zip(v2, ref))
     return f"NC_000962.2 vs .3: same length ({len(ref)} nt), {diffs} substitutions, no indels"
-
-
-class Liftover:
-    """Map 1-based positions from a closely related assembly onto the reference.
-
-    Each position is located by finding its flanking sequence (40 nt each side, then the left
-    or right flank alone) in the reference near the expected place. Positions whose flanks are
-    not found exactly once are dropped and counted."""
-
-    def __init__(self, src: str, ref: str, flank: int = 40, window: int = 5000):
-        self.src, self.ref, self.k, self.w = src, ref, flank, window
-        self.dropped = 0
-        self.shift = 0  # running offset, the assemblies differ by small indels
-
-    def _find(self, sub: str, guess: int) -> int | None:
-        lo, hi = max(0, guess - self.w), min(len(self.ref), guess + self.w + len(sub))
-        i = self.ref.find(sub, lo, hi)
-        if i < 0 or self.ref.find(sub, i + 1, hi) >= 0:
-            return None
-        return i
-
-    def __call__(self, pos: int) -> int | None:
-        p0, k = pos - 1, self.k
-        guess = p0 + self.shift
-        for a, b, off in ((p0 - k, p0 + k + 1, k), (p0 - k, p0 + 1, k), (p0, p0 + k + 1, 0)):
-            if a < 0 or b > len(self.src):
-                continue
-            i = self._find(self.src[a:b], guess - off)
-            if i is not None:
-                new = i + off
-                self.shift = new - p0
-                return new + 1
-        self.dropped += 1
-        return None
 
 
 # ----------------------------------------------------------------------------- converters

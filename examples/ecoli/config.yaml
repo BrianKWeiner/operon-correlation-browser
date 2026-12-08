@@ -102,46 +102,20 @@ orthology:
 # a locus-tag mapper onto b-numbers, the same job bovis_map.py does for BCG in the
 # TB demo. Left out of v1 deliberately.
 #
-# IMPORTANT: every operon-pair AUC below must be MEASURED by
-# check_expression_null.py on this compendium before it is quoted. The TB demo's
-# values (0.92 RNA-seq, 0.93 combined) are specific to that organism and must not
-# be copied here.
+# The AUC below was measured by `python -m ocb.check_null config.yaml` on this
+# compendium (0.884), not carried over from another organism.
 expression:
   - key: rnaseq
     name: GEO RNA-seq compendium
     short_name: RNA-seq
     matrix: data/expression_rnaseq.tsv.gz
-    samples: data/expression_rnaseq_categories.tsv
-    center_by: gse
-    scale: zscore
-    min_group_size: 3
-    min_shared_samples: 10
+    samples: data/expression_rnaseq_samples.tsv
     categories: data/expression_rnaseq_categories.tsv
-    flagged_series: data/expression_rnaseq_flags.tsv
-    source: "Public E. coli K-12 RNA-seq series from NCBI GEO: counts as log2(CPM+1), TPM/FPKM as log2(x+1), z-scored per gene within each series (operon-pair AUC: TO BE MEASURED)"
-  - key: microarray
-    name: GEO microarray compendium
-    short_name: Microarray
-    matrix: data/expression_microarray.tsv.gz
-    samples: data/expression_microarray_samples.tsv
     center_by: gse
     scale: zscore
     min_group_size: 3
     min_shared_samples: 10
-    categories: data/expression_microarray_categories.tsv
-    source: "Public E. coli K-12 microarray series from NCBI GEO, values as deposited, z-scored per gene within each series"
-  - key: combined
-    name: GEO microarray + RNA-seq
-    short_name: Combined
-    matrix: data/expression_combined.tsv.gz
-    samples: data/expression_combined_categories.tsv
-    center_by: gse
-    scale: zscore
-    min_group_size: 3
-    min_shared_samples: 10
-    categories: data/expression_combined_categories.tsv
-    flagged_series: data/expression_rnaseq_flags.tsv
-    source: "Microarray and RNA-seq compendia side by side; each series z-scored separately, so platforms combine (operon-pair AUC: TO BE MEASURED)"
+    source: "85 public E. coli K-12 RNA-seq series from NCBI GEO, 2,470 samples: counts as log2(CPM+1), TPM/FPKM as log2(x+1), z-scored per gene within each series. Measured operon-pair AUC 0.884, the chance that a co-transcribed adjacent pair out-correlates an adjacent opposite-strand pair (median r 0.615 against 0.213; random pairs 0.089). Two caveats worth knowing before reading any single r: one series, GSE206047, contributes 46% of the samples, so the compendium is not an even sample of conditions; and 47 of 85 series had their table columns matched to samples by column order rather than by name, flagged per sample in the samples table."
 
 # Published operon maps, converted by fetch_operons.py. Licences were read, not
 # assumed; see that script's docstring for why RegulonDB is absent (its EULA bars
@@ -161,10 +135,23 @@ annotation:
   cog: true
   alphafold: true
 
-# Transcription start sites and 3' ends (fetch_sites.py). PENDING: candidate
-# sources are Cappable-seq (Ettwiller 2016), Thomason 2015 dRNA-seq and
-# SEnd-seq (Ju 2019/2024). Only CC BY sets go in.
-site_sets: []
+# Transcription start sites and 3' ends, converted by fetch_sites.py. Both are
+# redistributable, which is why they were chosen over better-known alternatives;
+# see that script's docstring for why SEnd-seq and Thomason 2015 are absent.
+site_sets:
+  - key: cappable
+    name: Cappable-seq TSS
+    file: data/sites/cappable.tsv
+    pmid: 27008205
+    genome_version: "NC_000913.3 (lifted from U00096.2 by flanking sequence)"
+    source: "Ettwiller et al. 2016, BMC Genomics 17:199: 16,359 start sites from 5'-triphosphate enrichment, so these are initiation sites rather than processed ends. CC BY 4.0 with the Creative Commons Public Domain Dedication waiver over the data. Published on U00096.2 and lifted here; all 16,359 placed, none dropped, with offsets of 0 to 1,978 bp across six segments. The class (primary, internal, antisense, orphan) is computed against the RefSeq genes, not taken from the paper, because the GTF carries none."
+  - key: adams
+    name: Adams 2021 Term-seq
+    file: data/sites/adams.tsv
+    pmid: 33460557
+    genome_version: NC_000913.3
+    source: "Adams et al. 2021, eLife 10:e62438 (CC0): 4,188 3' ends, comprising Term-seq ends in three growth conditions (LB 0.4, LB 2.0, M63 0.4) and 1,078 Rho-dependent termination regions called with and without bicyclomycin. Already on NC_000913.3, so no lifting."
+
 
 # Landmarks on the genome dial: runs of neighbouring genes in the same broad
 # class. Patterns match the gene name first, then the product. These are the
@@ -205,6 +192,15 @@ gene_classes:
       name_pattern: "^(rel[BE]|maz[EF]|chp|yef|din|hig[AB]|mqs)"
       product_pattern: "(toxin|antitoxin)"
 
-# PENDING: ChIP-exo / ChIP-seq binding. The TB demo uses Minch 2015, which pairs
-# ChIP-seq with matched overexpression. The E. coli analogue is more scattered;
-# candidate sources being checked before this section is written.
+regulators:
+  name: DNA binding (ChIP-exo)
+  file: data/regulators/targets.tsv
+  motifs: data/regulators/motifs.tsv
+  predicted_sites: data/regulators/sites.tsv
+  sites_label: Measured binding sites (ChIP-exo)
+  motif_note: "The logo is proChIPdb's own MEME-ChIP result for this regulator, the lowest-E motif across its experiments, shown as published. It differs from the tuberculosis track in one way worth knowing: those matrices were re-derived here from each regulator's strongest peaks, whereas the peak set and weighting behind these are proChIPdb's."
+  url: https://pubmed.ncbi.nlm.nih.gov/34791440/
+  source: "proChIPdb (Decker et al. 2022, Nucleic Acids Res 50:D1077), github.com/SBRG/ChIPdb pinned to commit cd0946db96ce, MIT licence. 49 regulators and 26,668 regulator-target pairs from ChIP-exo and ChIP-seq, already on NC_000913.3. Bound genes are proChIPdb's own promoter-window assignment, taken as published."
+  effect_label: ""
+  sites_note: "Each mark is a ChIP-exo or ChIP-seq peak from proChIPdb, assigned to the gene proChIPdb assigns it to. These are measured occupancy, not motif predictions, so the usual confirmation rate does not apply and every site is shown. Each experiment is one growth condition, so a promoter with no mark here was not necessarily unbound."
+  caveat: "Binding only. The tuberculosis track pairs every ChIP experiment with matched overexpression, so it can say what happened to a bound gene when its regulator was induced; no such companion experiment exists here, so the effect columns are empty and a row means this regulator binds this promoter, not that it changes that gene's transcription. The correlation column is measured independently across the expression compendium, so agreement between binding and correlation is corroboration and disagreement is worth a look. Peaks come from single growth conditions per experiment, so absence of binding is weak evidence. Lally et al. 2025 (Nat Commun 16:4255) is the larger E. coli binding compendium at 139 regulators, but its CC BY-NC-ND licence forbids redistributing adapted material, so it is cited rather than included."

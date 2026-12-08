@@ -4,7 +4,7 @@
 
 Genes that work together in bacteria often sit together and are transcribed as one unit, an operon. Two independent kinds of evidence point to such a unit: co-expression, because its genes rise and fall together across hundreds of experiments, and conserved gene order, because genes that must work together tend to stay together over evolution. This browser puts both in one picture for every gene in a genome, so a block of strong correlation that stays intact across species stands out at a glance.
 
-`ocb` builds that browser for any prokaryotic genome from a GenBank file, related genomes and an expression matrix. The result is a static web site: open `index.html` in a browser, with no server, database or internet connection needed. The repository includes a complete *Mycobacterium tuberculosis* H37Rv example.
+`ocb` builds that browser for any prokaryotic genome from a GenBank file, related genomes and an expression matrix. The result is a static web site: open `index.html` in a browser, with no server, database or internet connection needed. The repository includes complete examples for *Mycobacterium tuberculosis* H37Rv, *Escherichia coli* K-12 MG1655 and *Bacillus subtilis* 168.
 
 ![The browser centered on atpH (Rv1307) in M. tuberculosis H37Rv](docs/images/browser_2026-11-29.png)
 
@@ -56,6 +56,43 @@ cd examples/tuberculosis
 ```
 
 Details of each step are in [the tuberculosis example](#the-m-tuberculosis-h37rv-example).
+
+**Build the E. coli browser from the processed data:**
+
+```bash
+cd examples/ecoli
+scripts/get_data.sh ecoli               # or download ocb-ecoli-data.zip from the latest release
+../../.venv/bin/ocb build config.yaml --stage correlate
+../../.venv/bin/ocb build config.yaml --stage operons
+../../.venv/bin/ocb build config.yaml --stage bundle
+../../.venv/bin/ocb serve site
+```
+
+Rebuilding E. coli from the original sources follows the same shape as tuberculosis, with
+scripts that are organism-general rather than per-example:
+
+```bash
+cd examples/ecoli
+../../.venv/bin/python fetch_data.py                   # 8 genomes from NCBI
+../../.venv/bin/ocb build config.yaml --stage ingest
+../../.venv/bin/python -I build_expression.py          # GEO RNA-seq harvest (ocb.geo)
+../../.venv/bin/python -m ocb.categorize config.yaml   # condition classes for the scatter
+../../.venv/bin/python -I fetch_operons.py             # ODB4 operons
+../../.venv/bin/python -I fetch_sites.py               # Cappable-seq TSS, Adams 3' ends
+../../.venv/bin/python -I fetch_regulators.py          # proChIPdb binding and motifs
+../../.venv/bin/ocb build config.yaml
+```
+
+Before trusting a new compendium, measure whether it carries any operon signal at all:
+
+```bash
+.venv/bin/python -m ocb.check_null examples/ecoli/config.yaml
+```
+
+It reports the chance that a co-transcribed adjacent pair out-correlates an adjacent
+opposite-strand pair. The opposite-strand control is matched for chromosomal position and
+batch, so the gap between them is what co-transcription adds over proximity alone. A
+compendium near 0.5 cannot see operons and no interface will fix that.
 
 **Build a browser for your own genome:**
 
@@ -264,6 +301,32 @@ The REMap operon maps are left out, because their supplement carries no reuse li
 | Junction features | Start-site class and antisense starts from the three site maps; terminator hairpins from a ViennaRNA scan of each junction (canonical: at least 10 kcal/mol followed by four or more U); readthrough from Ju et al. 2024 SEnd-seq molecules (GEO GSE211992, log phase) |
 | Essentiality | TnSeq, DeJesus et al. 2017 ([PMID 28096490](https://pubmed.ncbi.nlm.nih.gov/28096490/)); CRISPRi, Bosch et al. 2021 ([PMID 34297925](https://pubmed.ncbi.nlm.nih.gov/34297925/)); both CC BY 4.0 |
 | Domains | Pfam 39.0 (gathering thresholds) and COG via CDD 3.22; predicted structures from AlphaFold DB via UniProt |
+
+## The *E. coli* K-12 MG1655 example
+
+Built the same way as the tuberculosis one, and deliberately from sources that permit
+redistribution, so the public bundle holds everything the local build does.
+
+| | |
+|---|---|
+| Reference | *E. coli* K-12 MG1655, [NC_000913.3](https://www.ncbi.nlm.nih.gov/nuccore/NC_000913.3). b-numbers are still the RefSeq `locus_tag`, so published tables join exactly |
+| Related genomes | *Shigella flexneri* 2a 301, *Salmonella* Typhimurium LT2, *Klebsiella pneumoniae* MGH 78578, *Yersinia pestis* CO92, *Pseudomonas aeruginosa* PAO1, *Vibrio cholerae* N16961, *Burkholderia pseudomallei* K96243. Ordered by orthologs retained (68.7% down to 35.3%), not by taxonomic distance, because the two disagree: a reduced genome caps how many one-to-one orthologs can exist, so Pseudomonas outranks the closer Vibrio |
+| Expression | 2,476 samples from 85 public GEO RNA-seq series, harvested by `ocb.geo`. Counts as log2(CPM+1), TPM/FPKM as log2(x+1), each gene z-scored within its series. **Operon-pair AUC 0.884**, measured with `ocb.check_null` (median *r* 0.615 for operon-like pairs against 0.213 for opposite-strand neighbours and 0.089 for random pairs) |
+| Operons | Operon DataBase v4 ([PMID 21051344](https://pubmed.ncbi.nlm.nih.gov/21051344/)), 2,843 literature-curated operons, CC BY 4.0. RegulonDB is deliberately absent: its EULA forbids serving the data, deriving from it or disclosing it. EcoCyc permits redistribution and is the natural addition, but its flat files come through a request form |
+| Start sites and 3' ends | Cappable-seq, Ettwiller et al. 2016 ([PMID 27008205](https://pubmed.ncbi.nlm.nih.gov/27008205/)), 16,359 TSS, CC BY 4.0 with a CC0 waiver over the data, lifted from U00096.2 to NC_000913.3 by flanking sequence; Adams et al. 2021 ([PMID 33460557](https://pubmed.ncbi.nlm.nih.gov/33460557/)), 4,188 3' ends in three conditions plus Rho-dependent regions, CC0 and already on NC_000913.3 |
+| Regulator binding | proChIPdb ([PMID 34791440](https://pubmed.ncbi.nlm.nih.gov/34791440/)), MIT licence, pinned to a commit: 49 regulators, 26,668 regulator-target pairs and MEME-ChIP motifs, all on NC_000913.3. Binding only, with no matched overexpression as the tuberculosis set has, so a row means a regulator binds a promoter, not that it changes that gene. Lally et al. 2025, the larger 139-regulator compendium, is CC BY-NC-**ND** and so is cited rather than bundled |
+| Domains | Pfam and COG as for tuberculosis |
+
+Two caveats travel with the compendium and are repeated in the interface, because they
+change how a single correlation should be read. One series, GSE206047, contributes 46% of
+the samples, so this is not an even sample of conditions. And 47 of the 85 series had their
+table columns matched to samples by column order rather than by name; those samples carry
+`column_order_unverified = 1` and can be excluded from the samples table.
+
+The harvest also drops samples whose organism is not the reference. That is not pedantry:
+GEO's `[Organism]` filter matches at the series level, and GSE206047 alone holds 1,120
+*E. coli* and 224 *B. subtilis* samples, so without a per-sample check 189 *B. subtilis*
+samples would sit in this compendium with counts against *E. coli* genes.
 
 ## How it works
 

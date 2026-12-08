@@ -722,6 +722,7 @@ def _read_regulators(
                 "p": _as_float(row.get("effect_p")),
             })  # fmt: skip
 
+    out_label = (r.get("sites_label") or "").strip()
     motifs = r.get("motifs")
     if motifs:
         mpath = base / str(motifs)
@@ -857,6 +858,7 @@ def _read_regulators(
         "tfs": tfs,
         "sites": sites,
         "sites_note": str(r.get("sites_note", "")),
+        "sites_label": out_label,
     }
 
 

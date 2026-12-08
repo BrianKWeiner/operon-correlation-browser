@@ -279,3 +279,45 @@ def based_on(comment: str) -> set[str]:
         if part:
             out.add(part)
     return out
+
+
+class Liftover:
+    """Map 1-based positions from a closely related assembly onto the reference.
+
+    Published coordinate tables are often on an older assembly: Cappable-seq is on
+    NC_000913.2, which is 1,977 bp shorter than the NC_000913.3 everything else uses. The
+    two differ by small indels, so a single global offset is wrong, but the sequence around
+    any given base is almost always identical and unique.
+
+    Each position is therefore located by its flanking sequence, 40 nt each side, then the
+    left or right flank alone. A running offset keeps the search window near the answer, so
+    this stays linear in practice. A position whose flanks are not found exactly once is
+    dropped and counted rather than placed approximately: a site in the wrong place is worse
+    than a site that is missing, because nothing downstream can tell it is wrong.
+    """
+
+    def __init__(self, src: str, ref: str, flank: int = 40, window: int = 5000):
+        self.src, self.ref, self.k, self.w = src, ref, flank, window
+        self.dropped = 0
+        self.shift = 0  # running offset; the assemblies differ by small indels
+
+    def _find(self, sub: str, guess: int) -> int | None:
+        lo, hi = max(0, guess - self.w), min(len(self.ref), guess + self.w + len(sub))
+        i = self.ref.find(sub, lo, hi)
+        if i < 0 or self.ref.find(sub, i + 1, hi) >= 0:
+            return None  # absent, or ambiguous: either way, not placeable
+        return i
+
+    def __call__(self, pos: int) -> int | None:
+        p0, k = pos - 1, self.k
+        guess = p0 + self.shift
+        for a, b, off in ((p0 - k, p0 + k + 1, k), (p0 - k, p0 + 1, k), (p0, p0 + k + 1, 0)):
+            if a < 0 or b > len(self.src):
+                continue
+            i = self._find(self.src[a:b], guess - off)
+            if i is not None:
+                new = i + off
+                self.shift = new - p0
+                return new + 1
+        self.dropped += 1
+        return None

@@ -53,7 +53,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from ocb.sources import GeneMap, get
+from ocb.sources import UA, GeneMap, get
 
 EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
 GEO_FTP = "https://ftp.ncbi.nlm.nih.gov/geo/series/"
@@ -61,7 +61,12 @@ ACC_CGI = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi"
 
 MIN_GENES = 500  # a usable column has values for at least this many reference genes
 MIN_READS = 1e5  # a count column with fewer assigned reads is dropped
-MAX_BYTES = 300 * 1024 * 1024
+MAX_BYTES = 300 * 1024 * 1024  # per downloaded file
+# Per table, after decompression. A gene-level table for a bacterium is ~4,500 rows and a
+# few MB; anything far larger is per-read, per-base or single-cell data that cannot be one.
+# Without this the harvest stalls for minutes inflating a 48 MB gz of nanopore basecall
+# errors into hundreds of MB of strings before rejecting it on content.
+MAX_TABLE = 64 * 1024 * 1024
 MIN_INTERVAL = 0.34  # seconds between request starts: at most 3 per second
 
 SEARCH_FMT = (
@@ -112,6 +117,23 @@ def _throttle() -> None:
 def fetch(url: str, timeout: int = 300) -> bytes:
     _throttle()
     return get(url, timeout=timeout)
+
+
+def remote_size(url: str) -> int | None:
+    """Content-Length without downloading the body.
+
+    Applying the size cap only after the download means the harvest spends minutes pulling
+    an archive it is about to discard, which was most of the wall clock on the first run.
+    A server that refuses HEAD or omits the header returns None and is downloaded as before.
+    """
+    try:
+        _throttle()
+        req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            n = resp.headers.get("Content-Length")
+            return int(n) if n and n.isdigit() else None
+    except Exception:
+        return None
 
 
 def search_series(organism: str, retmax: int = 5000) -> list[str]:
@@ -171,7 +193,8 @@ def series_meta(gse: str) -> SeriesMeta:
         k = k.strip().lstrip("!")
         if k == "Sample_geo_accession":
             cur = v.strip()
-            meta.samples[cur] = {"title": "", "source": "", "chars": "", "supp": ""}
+            meta.samples[cur] = {"title": "", "source": "", "chars": "", "supp": "",
+                                 "organism": ""}  # fmt: skip
         elif cur:
             if k == "Sample_title":
                 meta.samples[cur]["title"] = v
@@ -179,6 +202,8 @@ def series_meta(gse: str) -> SeriesMeta:
                 meta.samples[cur]["source"] = v
             elif k.startswith("Sample_characteristics"):
                 meta.samples[cur]["chars"] += "; " + v
+            elif k == "Sample_organism_ch1":
+                meta.samples[cur]["organism"] = v.strip()
             elif k == "Sample_supplementary_file":
                 meta.samples[cur]["supp"] += " " + v
     return meta
@@ -202,6 +227,13 @@ def supplementary_files(gse: str) -> list[tuple[str, str]]:
     return out
 
 
+def _gunzip_capped(data: bytes, cap: int) -> bytes | None:
+    """Decompress, or give up if the result would exceed cap. None means too big."""
+    with gzip.GzipFile(fileobj=io.BytesIO(data)) as fh:
+        out = fh.read(cap + 1)
+    return None if len(out) > cap else out
+
+
 def tables_in(name: str, data: bytes) -> Iterator[tuple[str, pd.DataFrame]]:
     """Yield (member name, DataFrame) for every gene-level table inside a download."""
     low = name.lower()
@@ -209,7 +241,7 @@ def tables_in(name: str, data: bytes) -> Iterator[tuple[str, pd.DataFrame]]:
         if low.endswith(".tar") or low.endswith(".tar.gz"):
             with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as tf:
                 for m in tf.getmembers():
-                    if not m.isfile() or m.size > MAX_BYTES or NOT_GENE_LEVEL.search(m.name):
+                    if not m.isfile() or m.size > MAX_TABLE or NOT_GENE_LEVEL.search(m.name):
                         continue
                     if not TABULAR.search(m.name):
                         continue
@@ -223,12 +255,17 @@ def tables_in(name: str, data: bytes) -> Iterator[tuple[str, pd.DataFrame]]:
                 for n in zf.namelist():
                     if NOT_GENE_LEVEL.search(n) or not TABULAR.search(n):
                         continue
-                    if zf.getinfo(n).file_size > MAX_BYTES:
+                    if zf.getinfo(n).file_size > MAX_TABLE:
                         continue
                     yield from tables_in(n, zf.read(n))
             return
         if low.endswith(".gz"):
-            yield from tables_in(name[:-3], gzip.decompress(data))
+            inner = _gunzip_capped(data, MAX_TABLE)
+            if inner is None:
+                print(f"    {name}: over {MAX_TABLE // 1024 // 1024} MB unpacked; skipped",
+                      file=sys.stderr)  # fmt: skip
+                return
+            yield from tables_in(name[:-3], inner)
             return
         if low.endswith((".xlsx", ".xls")):
             for sheet, df in pd.read_excel(io.BytesIO(data), sheet_name=None, dtype=str).items():
@@ -403,6 +440,25 @@ def columns_to_gsm(cols: list[str], meta: SeriesMeta, used: set[str]) -> dict[st
     return out
 
 
+def same_organism(sample_org: str, target: str) -> bool:
+    """Is this sample the organism we asked for?
+
+    GEO's [Organism] filter matches at the series level, so a mixed-organism deposit brings
+    every sample with it. GSE206047 ("Transcriptional Response to Inducers for E. coli and
+    B. subtilis") is 1,120 E. coli and 224 B. subtilis in one series, and without this check
+    189 B. subtilis samples land in the E. coli compendium with counts against E. coli gene
+    rows, which is nonsense that nothing downstream can detect.
+
+    Compared on genus and species only, so "Escherichia coli K-12" accepts
+    "Escherichia coli str. K-12 substr. MG1655". A sample GEO gives no organism for is kept,
+    since the series-level filter is then the only evidence either way.
+    """
+    if not sample_org:
+        return True
+    want = " ".join(target.lower().replace(".", " ").split()[:2])
+    return want in " ".join(sample_org.lower().replace(".", " ").split())
+
+
 @dataclass
 class SeriesResult:
     gse: str
@@ -414,9 +470,16 @@ class SeriesResult:
     n_samples: int = 0
 
 
-def build_series(gse: str, gm: GeneMap, cache: Path, allow_order: bool = True) -> SeriesResult:
+def build_series(gse: str, gm: GeneMap, cache: Path, allow_order: bool = True,
+                 organism: str | None = None) -> SeriesResult:  # fmt: skip
     """One series into a gene x GSM frame on a log scale, or a recorded reason why not."""
     meta = series_meta(gse)
+    if organism:
+        dropped = [g for g, s in meta.samples.items() if not same_organism(s["organism"], organism)]
+        for g in dropped:
+            del meta.samples[g]
+        if dropped:
+            print(f"    {len(dropped)} sample(s) of another organism excluded", file=sys.stderr)
     if not meta.samples:
         return SeriesResult(
             gse,
@@ -436,6 +499,10 @@ def build_series(gse: str, gm: GeneMap, cache: Path, allow_order: bool = True) -
         dest = cache / name
         try:
             if not dest.exists():
+                size = remote_size(url)
+                if size is not None and size > MAX_BYTES:
+                    print(f"    {gse}: skipping {name} ({size / 1e6:.0f} MB)", file=sys.stderr)
+                    continue
                 dest.write_bytes(fetch(url))
             data = dest.read_bytes()
         except Exception as exc:
@@ -514,7 +581,7 @@ def build_compendium(organism: str, genes: Path, out_dir: Path, cache: Path,
     for n, gse in enumerate(accs, 1):
         print(f"[{n}/{len(accs)}] {gse}", flush=True)
         try:
-            res = build_series(gse, gm, cache / gse)
+            res = build_series(gse, gm, cache / gse, organism=organism)
         except Exception as exc:
             res = SeriesResult(gse, reason=f"{type(exc).__name__}: {exc}")
         if res.frame is None or res.frame.shape[1] < min_samples:
@@ -531,10 +598,14 @@ def build_compendium(organism: str, genes: Path, out_dir: Path, cache: Path,
                             "title": meta.title, "reason": ""})  # fmt: skip
         for gsm in res.frame.columns:
             s = meta.samples.get(gsm, {})
-            sample_rows.append({"sample": gsm, "series": gse, "title": s.get("title", ""),
+            # "gse" rather than "series": the correlate stage centres on this column name
+            # (center_by: gse), and the tuberculosis tables already use it, so the three
+            # organisms' sample tables stay interchangeable.
+            sample_rows.append({"sample": gsm, "gse": gse, "title": s.get("title", ""),
                                 "source": s.get("source", ""),
                                 "characteristics": (s.get("chars", "") or "").lstrip("; "),
                                 "value_type": res.kind,
+                                "series_title": meta.title,
                                 "column_order_unverified": int(res.unverified)})  # fmt: skip
         print(f"    {res.frame.shape[1]} samples, {res.frame.shape[0]} genes, {res.kind}"
               + ("  [column order unverified]" if res.unverified else ""))  # fmt: skip

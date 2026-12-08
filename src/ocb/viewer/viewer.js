@@ -138,6 +138,9 @@
   const jxFeatures = JX ? JX_FEATURES.filter(function (f) { return JX.features.indexOf(f) >= 0; }) : [];
   const geneTables = D.gene_tables || [];
   const REG = D.regulators || null;   // TF binding, perturbation effect and TF-target correlation
+  // What the site track is called. Motif scans are predictions; ChIP peaks are
+  // measurements, and labelling the second "predicted" would misreport the evidence.
+  const SITES_LABEL = (REG && REG.sites_label) || "Predicted binding sites";
   /** Find a reference gene by id across replicons: {rep, idx, gene} or null. */
   function findRefGene(id) {
     for (let r = 0; r < ref.replicons.length; r++) {
@@ -972,15 +975,21 @@
     const r = rOf(st);
     const nm = tfGene && tfGene.gene.name ? " <i>" + esc(tfGene.gene.name) + "</i>" : "";
     const pct = st.prec === null || st.prec === undefined ? null : Math.round(100 * st.prec);
-    return "<b>" + esc(st.tf) + nm + "</b> predicted site" +
+    // A site from a motif scan carries a matched sequence and a p value; one read straight
+    // off a ChIP experiment carries neither, and calling it "predicted", quoting an empty
+    // match or reporting a confirmation rate for it would all misreport the evidence.
+    const measured = !st.seq && st.p === null;
+    return "<b>" + esc(st.tf) + nm + "</b> " + (measured ? "binding site" : "predicted site") +
       "<br>upstream of <b>" + esc(gene.id) + "</b>" + (gene.name ? " <i>" + esc(gene.name) + "</i>" : "") +
       "<ul class='tip-list'>" +
       "<li>" + (st.o < 0 ? minus(st.o) + " nt before" : st.o + " nt into") + " the start codon, " +
         (st.s === "+" ? "same" : "opposite") + " orientation</li>" +
-      "<li>match <code>" + esc(st.seq) + "</code>, p = " + (st.p === null ? "?" : st.p.toExponential(1).replace("-", "−")) + "</li>" +
-      "<li>" + (st.chip ? "<b>also seen in the binding experiment</b>" :
+      (measured ? "" :
+        "<li>match <code>" + esc(st.seq) + "</code>, p = " + (st.p === null ? "?" : st.p.toExponential(1).replace("-", "−")) + "</li>") +
+      "<li>" + (measured ? "<b>measured in a binding experiment</b>" :
+                st.chip ? "<b>also seen in the binding experiment</b>" :
                 "not seen in the binding experiment") + "</li>" +
-      (pct === null ? "" : "<li>" + pct + "% of " + esc(st.tf) + "'s predicted sites were confirmed</li>") +
+      (pct === null || measured ? "" : "<li>" + pct + "% of " + esc(st.tf) + "'s predicted sites were confirmed</li>") +
       (r === null ? "" : "<li>r = <b>" + minus(r.toFixed(2)) + "</b> with " + esc(st.tf) +
         " across " + esc(corrSet.name) + "; click for the scatter plot</li>") +
       "</ul>";
@@ -2063,7 +2072,7 @@
     }
     if (REG && REG.sites && REG.sites.length) {
       {
-        const tf = section(body, "Predicted binding sites", "tfsite", true);
+        const tf = section(body, SITES_LABEL, "tfsite", true);
         const n = document.createElement("p"); n.className = "sub-note";
         n.textContent = REG.sites_note || "";
         tf.appendChild(n);
@@ -3077,7 +3086,7 @@
                set: function (v) { state.jx = new Set(v ? jxFeatures : []); } });  // fmt: skip
     }
     if (REG && REG.sites) {
-      g.push({ key: "tfs", label: "Predicted binding sites",
+      g.push({ key: "tfs", label: SITES_LABEL,
                on: function () { return state.tfsites; },
                set: function (v) { state.tfsites = v; } });  // fmt: skip
     }

@@ -12,6 +12,7 @@ from pathlib import Path
 
 from ocb.sources import (
     GeneMap,
+    Liftover,
     Provenance,
     based_on,
     parse_gff_attrs,
@@ -167,3 +168,27 @@ def test_based_on_handles_the_real_bsgatlas_comment_format(tmp_path):
         "PubMed: 2846289,2987848,17962296"
     )
     assert got == {"DBTBS", "BsubCyc", "Nicolas et al"}
+
+
+def test_liftover_places_positions_across_an_indel():
+    """The real case: two assemblies differing by a small insertion, so one global offset
+    is wrong on one side of it."""
+    import random
+
+    random.seed(1)
+    ref_left = "".join(random.choice("ACGT") for _ in range(3000))
+    ref_right = "".join(random.choice("ACGT") for _ in range(3000))
+    src = ref_left + ref_right
+    ref = ref_left + "GGGGGGGGGGTTTTTTTTTT" + ref_right  # 20 nt inserted in the middle
+    lift = Liftover(src, ref)
+    assert lift(500) == 500  # before the insertion: unchanged
+    assert lift(4000) == 4000 + 20  # after it: shifted by the insert
+    assert lift.dropped == 0
+
+
+def test_liftover_drops_rather_than_guesses():
+    """A position whose flanks are not unique is dropped. A site in the wrong place is
+    worse than a missing one, because nothing downstream can tell it is wrong."""
+    unit = "ACGT" * 400
+    lift = Liftover(unit, unit + unit)  # every flank occurs twice
+    assert lift(800) is None and lift.dropped == 1

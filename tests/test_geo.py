@@ -218,3 +218,22 @@ def test_one_sample_is_never_claimed_by_two_columns():
     meta = SeriesMeta(gse="GSE1", samples={"GSM100001": {"title": "WT"}})
     got = columns_to_gsm(["WT_counts", "WT_tpm"], meta, set())
     assert len(got) == 1
+
+
+def test_mixed_organism_series_are_filtered_per_sample():
+    """GEO's [Organism] filter works at the series level. GSE206047 holds 1,120 E. coli and
+    224 B. subtilis samples in one deposit; without a per-sample check, 189 B. subtilis
+    samples landed in the E. coli compendium with counts against E. coli gene rows."""
+    from ocb.geo import same_organism
+
+    eco = "Escherichia coli K-12"
+    assert same_organism("Escherichia coli str. K-12 substr. MG1655", eco)
+    assert same_organism("Escherichia coli BW25113", eco)
+    assert not same_organism("Bacillus subtilis subsp. subtilis str. 168", eco)
+    assert not same_organism("Salmonella enterica subsp. enterica", eco)
+    # B. subtilis side of the same series
+    bsu = "Bacillus subtilis"
+    assert same_organism("Bacillus subtilis subsp. subtilis str. 168", bsu)
+    assert not same_organism("Escherichia coli str. K-12 substr. MG1655", bsu)
+    # GEO sometimes gives no organism; the series-level filter is then all we have
+    assert same_organism("", eco)
