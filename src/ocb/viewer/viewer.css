@@ -566,3 +566,23 @@ svg text { font-family: Verdana, Geneva, "DejaVu Sans", sans-serif; }
 #genome-bar-wrap:hover #dial-key,
 #genome-bar-wrap:focus-within #dial-key { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { #dial-key { transition: none; } }
+
+/* A build with no expression data yet: the triangle the data will fill. */
+.tri-placeholder polygon {
+  fill: none;
+  stroke: var(--fig-ink);
+  stroke-width: 1.2;
+  stroke-dasharray: 7 6;
+  opacity: .42;
+}
+.tri-placeholder .ph-head {
+  fill: var(--fig-ink);
+  font-size: 13px;
+  font-weight: 600;
+  opacity: .72;
+}
+.tri-placeholder .ph-sub {
+  fill: var(--fig-ink);
+  font-size: 10.5px;
+  opacity: .55;
+}

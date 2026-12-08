@@ -1328,11 +1328,32 @@
     const tri = el("g", { "clip-path": "url(#tri-clip)" }, svg);
     const guides = el("g", { "pointer-events": "none" }, svg);
     triGeom = { selfY: selfY, geneY: geneY, guides: guides };
+    // A build can carry genes, orthologs and operons but no expression yet. Filling the
+    // triangle with "no data" hatching would read as a measurement; an empty space would
+    // read as a bug. Draw the shape the data will occupy, and say so.
+    const haveCorr = (D.correlations.datasets || []).length > 0;
+    if (!haveCorr) {
+      const g = el("g", { class: "pin tri-placeholder", "pointer-events": "none",
+                          transform: "translate(" + vx + ",0)" }, svg);  // fmt: skip
+      el("polygon", {
+        points: X0 + "," + selfY + " " + (X0 + NV * PITCH) + "," + selfY + " " +
+          (X0 + NV * PITCH / 2) + "," + triTop,
+      }, g);  // fmt: skip
+      const mid = X0 + (NV * PITCH) / 2, ty = triTop + (selfY - triTop) * 0.62;
+      el("text", { x: mid, y: ty, "text-anchor": "middle", class: "ph-head" }, g)
+        .appendChild(document.createTextNode("Expression correlations go here"));
+      el("text", { x: mid, y: ty + 17, "text-anchor": "middle", class: "ph-sub" }, g)
+        .appendChild(document.createTextNode(
+          "one diamond per pair of nearby genes, once the compendium is built"));
+    }
     nameNodes = [];
     geneNodes = [];
     diamonds = new Map();
     if (!/^\d+,\d+$/.test(focusKey)) focusKey = HALF + "," + (HALF + 1);
-    for (let a = 0; a < N; a++) {
+    // No expression data: the placeholder outline above stands in for the diamonds. Drawing
+    // them would fill the triangle with "not measured" hatching, which says the pairs were
+    // looked at and found wanting rather than never measured at all.
+    for (let a = 0; haveCorr && a < N; a++) {
       for (let b = a; b < N && b - a < NV; b++) {
         const ia = view.cols[a], ib = view.cols[b];
         if (ia === null || ib === null) continue;
@@ -1754,6 +1775,9 @@
   }
 
   function drawKey(svg, top, bottom) {
+    // With no expression data there is no scale to read, and an empty ramp labelled
+    // "no correlation data" is more confusing than no ramp at all.
+    if (!(D.correlations.datasets || []).length) return;
     // Sits a row below the navigation arrows, in black the triangle never reaches.
     const x = X0 + 30, w = 220, h = 10, y = top + 84;
     const cap = el("text", { x: x, y: y - 6, fill: "var(--fig-ink)", "font-size": 11,

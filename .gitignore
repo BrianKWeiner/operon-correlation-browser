@@ -9,6 +9,8 @@ dist/
 # Downloaded inputs and build outputs are never committed
 examples/*/data/
 examples/*/work/
+examples/*/site_preview/
+examples/*/harvest.log
 work/
 site/
 to_be_deleted/
