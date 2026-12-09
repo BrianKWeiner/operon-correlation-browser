@@ -72,7 +72,10 @@ DEFAULT_RULES: list[tuple[str, str]] = [
         r"carbon limitation|phosphate limitation|nitrogen limitation",
     ),
     (
-        "Sporulation / competence / development",
+        # Named for the behaviour, not for one organism's version of it: the same rule
+        # catches sporulation and competence in B. subtilis and biofilm, swarming and
+        # quorum sensing in P. aeruginosa, which does not sporulate at all.
+        "Development: biofilm, motility, sporulation",
         r"sporulat|spore|germinat|competen|biofilm|pellicle|swarm|motilit|flagell|"
         r"chemotaxis|quorum|aggregat",
     ),

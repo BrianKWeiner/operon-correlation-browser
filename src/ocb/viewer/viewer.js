@@ -2070,6 +2070,16 @@
         terminator: ["Hairpin prediction (ViennaRNA)", "jterm"], readthrough: ["SEnd-seq readthrough (share of transcripts continuing)", "jrt"] };
       jxFeatures.forEach(function (f, n) { toggle(n < 2 ? left : right, JX_TOG[f][0], state.jx.has(f), setToggle(state.jx, f), JX_TOG[f][1], null, JX.sources[f] || ""); });
     }
+    // A genome with regulators but no binding coordinates still deserves a word here.
+    // Leaving the section out entirely reads as a bug or an empty toggle; saying why the
+    // track is absent is both more honest and more useful than silence.
+    if (REG && REG.tfs && !(REG.sites && REG.sites.length) && REG.no_sites_note) {
+      const tf = section(body, SITES_LABEL || "Regulator binding sites", "tfsite", true);
+      const n = document.createElement("p");
+      n.className = "sub-note";
+      n.innerHTML = REG.no_sites_note;
+      tf.appendChild(n);
+    }
     if (REG && REG.sites && REG.sites.length) {
       {
         const tf = section(body, SITES_LABEL, "tfsite", true);

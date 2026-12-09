@@ -142,7 +142,7 @@ site_sets:
   - key: cappable
     name: Cappable-seq TSS
     file: data/sites/cappable.tsv
-    pmid: 27008205
+    pmid: 26951544
     genome_version: "NC_000913.3 (lifted from U00096.2 by flanking sequence)"
     source: "Ettwiller et al. 2016, BMC Genomics 17:199: 16,359 start sites from 5'-triphosphate enrichment, so these are initiation sites rather than processed ends. CC BY 4.0 with the Creative Commons Public Domain Dedication waiver over the data. Published on U00096.2 and lifted here; all 16,359 placed, none dropped, with offsets of 0 to 1,978 bp across six segments. The class (primary, internal, antisense, orphan) is computed against the RefSeq genes, not taken from the paper, because the GTF carries none."
   - key: adams

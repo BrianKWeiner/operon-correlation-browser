@@ -1,0 +1,222 @@
+# Operon Correlation Browser: Pseudomonas aeruginosa PAO1 demo.
+# Run `python fetch_data.py` first, then `ocb build config.yaml`.
+# Paths are relative to this file.
+#
+# Accessions, assembly versions and locus-tag qualifiers were checked against NCBI on
+# 2026-12-08, including which qualifier actually carries the tag the literature uses.
+
+title: Operon Correlation Browser
+
+gene_row: all
+output: site
+work_dir: work
+gene_pages: true
+
+reference:
+  key: pae
+  name: Pseudomonas aeruginosa PAO1
+  genbank: data/NC_002516.2.gbk.gz
+  id_qualifiers: [locus_tag]          # PA0001 is still the primary RefSeq locus_tag
+  topology: circular
+
+# The comparison rows exist to answer one question: if a block of genes really is a
+# transcriptional unit, did evolution keep it together? A genome that is 99% identical to
+# the reference cannot answer that, because its gene order is identical whether or not
+# anything is conserving it. So no second P. aeruginosa strain is included: PA14 was tried
+# and dropped for exactly this reason, as was Azotobacter, which sits in the same family
+# as P. putida and adds a rung where the ladder is already dense.
+#
+# Five of the seven rows are therefore a different family or further, and the set reaches
+# across a phylum. Rows are ordered by orthologs retained once that is measured.
+#
+# The clinical thread is deliberate too: P. aeruginosa, Stenotrophomonas and Burkholderia
+# are the classic cystic fibrosis co-infection trio, and Acinetobacter is the other
+# Gammaproteobacterial ESKAPE organism, so the distant rows are also the clinically
+# interesting ones.
+comparisons:
+  # 59.1%. Same genus, free-living, non-pathogenic: the biotech workhorse, and the
+  # close anchor the rest of the ladder is read against.
+  - key: ppu
+    name: Pseudomonas putida KT2440
+    genbank: data/NC_002947.4.gbk.gz
+    id_qualifiers: [old_locus_tag, locus_tag]   # PP_0001; RefSeq now PP_RS*
+  # 53.9%. Same genus, but a plant pathogen: virulence toward an entirely different host.
+  - key: psy
+    name: Pseudomonas syringae pv. tomato DC3000
+    genbank: data/NC_004578.1.gbk.gz
+    id_qualifiers: [old_locus_tag, locus_tag]   # PSPTO0001; RefSeq now PSPTO_RS*
+  # 45.7%. Different class (Betaproteobacteria), cystic fibrosis co-pathogen, three
+  # chromosomes. It sits this high despite being the most distant Proteobacterium here
+  # because it is also the largest, at 7,353 genes: reciprocal best hits are one-to-one,
+  # so genome size caps retention as surely as divergence does.
+  - key: bce
+    name: Burkholderia cenocepacia J2315
+    genbank: [data/NC_011000.1.gbk.gz, data/NC_011001.1.gbk.gz, data/NC_011002.1.gbk.gz]
+    id_qualifiers: [old_locus_tag, locus_tag]   # BCAL0001; RefSeq now QU43_RS*
+  # 34.1%. Different order (Xanthomonadales): the other cystic fibrosis co-pathogen,
+  # intrinsically multidrug resistant.
+  - key: sma
+    name: Stenotrophomonas maltophilia K279a
+    genbank: data/NC_010943.1.gbk.gz
+    id_qualifiers: [old_locus_tag, locus_tag]   # Smlt0001; RefSeq now SMLT_RS*
+  # 32.9%. Different order (Enterobacterales), and the reference genome of this
+  # project's E. coli browser, so a block conserved here can be followed into that one.
+  - key: eco
+    name: Escherichia coli K-12 MG1655
+    genbank: data/NC_000913.3.gbk.gz
+    id_qualifiers: [locus_tag]          # b0001
+  # 30.8%. Different family but the SAME order (Moraxellaceae), yet the lowest retention
+  # of any Proteobacterium in this set: at 3,453 genes it is much the smallest, which is
+  # the same genome-size effect seen at Burkholderia, in the opposite direction.
+  - key: aba
+    name: Acinetobacter baumannii ATCC 17978
+    genbank: data/NC_009085.1.gbk.gz
+    id_qualifiers: [locus_tag]          # A1S_0001
+  # 19.5%. Different phylum (Bacillota) and Gram-positive: the detection floor, and the
+  # reference genome of this project's B. subtilis browser. The 1,111 genes that survive
+  # at this distance are close to the universally conserved bacterial core, so a block
+  # still intact here is conserved across most of the domain.
+  - key: bsu
+    name: Bacillus subtilis subsp. subtilis str. 168
+    genbank: data/NC_000964.3.gbk.gz
+    id_qualifiers: [old_locus_tag, locus_tag]   # BSU00010; RefSeq now BSU_00010
+
+display:
+  genes_in_view: 21
+  color_min: -0.6
+  color_max: 1.0
+  auto_flip: true
+
+# Reciprocal best hits with DIAMOND. The floor rows here are further out than in either
+# earlier example (a different phylum rather than a different order), so the permissive
+# identity threshold matters more, not less.
+orthology:
+  evalue: 1.0e-5
+  min_identity: 25
+  min_coverage: 50
+  sensitivity: more-sensitive
+
+# Expression: public GEO RNA-seq, harvested by ocb.geo exactly as for the other organisms,
+# so the three compendia stay comparable.
+#
+# Pool size as of 2026-12-08: 320 RNA-seq series, the largest of any organism measured,
+# ahead of E. coli K-12 at 309 and M. tuberculosis at 243.
+#
+# A larger resource exists and is worth considering later: Doing et al. 2023 (mSystems)
+# reprocessed 2,333 SRA RNA-seq samples into PAO1- and PA14-aligned matrices. Those samples
+# are mostly outside GEO, so ocb.geo cannot reach them; using them would mean reading SRA,
+# which is a different job from harvesting processed GEO tables.
+#
+# The AUC below must be MEASURED with `python -m ocb.check_null config.yaml` before it is
+# quoted. The other organisms' figures (0.884 E. coli, 0.909 B. subtilis, 0.923 TB) are
+# specific to them.
+expression:
+  - key: rnaseq
+    name: GEO RNA-seq compendium
+    short_name: RNA-seq
+    matrix: data/expression_rnaseq.tsv.gz
+    samples: data/expression_rnaseq_samples.tsv
+    categories: data/expression_rnaseq_categories.tsv
+    center_by: gse
+    scale: zscore
+    min_group_size: 3
+    min_shared_samples: 10
+    source: "60 public P. aeruginosa RNA-seq series from NCBI GEO, 601 samples: counts as log2(CPM+1), TPM/FPKM as log2(x+1), z-scored per gene within each series. Measured operon-pair AUC 0.925, the highest of the four organisms in this repository, on a fifth of E. coli's samples (median r 0.619 against 0.310 for opposite-strand neighbours; random pairs 0.145). Only 60 of 320 series were usable, and 41 of those 60 had their table columns matched to samples by order rather than by name."
+
+# PENDING, with the sources already identified and their licences read:
+#   operons    ODB4 (operondb.jp, CC BY 4.0): 33 curated plus 6,065 conserved operons on
+#              PA tags. pseudomonas.com has no operon feature at all, and BioCyc/PseudoCyc
+#              is all-rights-reserved.
+#   sites      Gill et al. 2018, BMC Genomics, 3,159 PAO1 start sites (CC BY);
+#              Konikkat et al. 2021, PLoS Genet, 3' ends (CC BY).
+#   regulators PATF_Net, Huang et al. 2026, eLife: ChIP-seq for 172 of PAO1's 373
+#              transcription factors, 81,009 peaks (CC BY 4.0). This would be the largest
+#              binding track in the collection, against 49 regulators for E. coli.
+operon_sets:
+  - key: odb4_known
+    letter: K
+    color: "#2e7d32"
+    pmid: 21051344
+    name: ODB4 curated
+    file: data/operons/odb4_known.tsv
+    source: "Operon DataBase v4 (operondb.jp), CC BY 4.0. 31 multi-gene operons documented in the literature for this organism, each traced to a PMID. Tiny next to E. coli's 2,843, which is the honest state of curated operon knowledge for P. aeruginosa rather than a gap in the conversion."
+  - key: odb4_conserved
+    letter: C
+    color: "#1f6fb4"
+    pmid: 21051344
+    name: ODB4 conserved
+    file: data/operons/odb4_conserved.tsv
+    source: "Operon DataBase v4, CC BY 4.0. 491 operons called from gene order conserved across ODB4's genomes, covering 836 genes. ODB4 emits one call per genome in which a unit is conserved, so the same pair arrives up to 13 times; those are collapsed here and the support count is kept in the unit id. Read this track with care: it is a prediction from conserved synteny, and conserved synteny is exactly what the comparison rows below the figure already show, so agreement between the two is the same evidence twice rather than corroboration."
+site_sets:
+  - key: wurtzel2012
+    letter: W
+    color: "#b5651d"
+    pmid: 23028334
+    name: Start sites (Wurtzel 2012)
+    file: data/sites/wurtzel2012.tsv
+    source: "Wurtzel et al. 2012, PLoS Pathogens 8:e1002945, CC BY. dRNA-seq at single-nucleotide resolution, 1,872 transcription start sites. MEASURED IN STRAIN PA14, not PAO1: each site is carried across as its 5' UTR length, the distance from its start codon, and redrawn at the PAO1 ortholog using the authors' own homology calls. Where the two strains differ in UTR length the mark is in the wrong place, and sites more than 500 bp from their gene are dropped rather than guessed at."
+  - key: konikkat2021
+    letter: K
+    color: "#7b4fa6"
+    pmid: 34252072
+    name: 3' ends (Konikkat 2021)
+    file: data/sites/konikkat2021.tsv
+    source: "Konikkat et al. 2021, PLoS Genetics 17:e1009634, CC BY. 3pMAP mapping of mRNA 3' ends, 7,111 significant peaks of which 4,977 fall inside a gene rather than after it. An internal 3' end is where a transcript stops early, so these are the marks that explain why genes further down an operon stop tracking the first one. MEASURED IN STRAIN PA14: each peak is carried as its offset from the stop codon of the PA14 gene it sits in or nearest to, then redrawn at that gene's PAO1 ortholog. 6,899 peaks further than 500 bp from any gene could not be anchored and are not shown. The ARNold terminator predictions in the same paper's Table S1 are deliberately not included: they are computational scans, not measurements."
+
+annotation:
+  pfam: true
+  cog: true
+  alphafold: true
+
+# Landmarks on the genome dial. Patterns match the gene name first, then the product.
+# These are the Pseudomonas-specific programs: the secretion systems and secondary
+# metabolism that the other two examples have no counterpart for.
+gene_classes:
+  min_run: 3
+  classes:
+    - label: Ribosomal proteins
+      color: "#1f77b4"
+      name_pattern: "^(rpl|rps|rpm)"
+      product_pattern: "ribosomal protein"
+    - label: Amino acid biosynthesis
+      color: "#2ca02c"
+      name_pattern: "^(his|trp|leu|ilv|arg|lys|met|thr|pro|ser|gln|glt|aro|cys|asp|asn|dap)[A-Z0-9]"
+    - label: Energy (ATP synthase, NADH, cytochromes)
+      color: "#ff7f0e"
+      name_pattern: "^(atp|nuo|ndh|cyo|cco|cio|sdh|nar|nir|nos|nor)[A-Z0-9]?"
+      product_pattern: "(ATP synthase|NADH dehydrogenase|cytochrome|nitrate reductase|nitrous oxide)"
+    - label: Type III and type VI secretion
+      color: "#d62728"
+      name_pattern: "^(psc|pcr|pop|exs|exo|hcp|vgr|hsi|clp[BV]|tss|icm)[A-Z0-9]"
+      product_pattern: "(type III secretion|type VI secretion|translocation)"
+    - label: Quorum sensing and virulence regulation
+      color: "#9467bd"
+      name_pattern: "^(las|rhl|pqs|phz|mvf|vfr|gac|rsm|amp[RC])[A-Z0-9]?"
+      product_pattern: "(quorum|autoinducer|phenazine|pyocyanin)"
+    - label: Siderophores and iron
+      color: "#8c564b"
+      name_pattern: "^(pvd|pch|fpv|fpt|has|hxu|tonB|exbB|exbD|fur|pvc)[A-Z0-9]?"
+      product_pattern: "(pyoverdine|pyochelin|siderophore|iron|haem|heme)"
+    - label: Flagellar and pilus
+      color: "#17becf"
+      name_pattern: "^(flg|fli|flh|mot|che|pil|fim|cup)[A-Z0-9]"
+      product_pattern: "(flagell|pilus|pili|fimbri|chemotaxis)"
+    - label: Efflux and antibiotic resistance
+      color: "#e377c2"
+      name_pattern: "^(mex|opm|opr|mux|tri|czc|arn|pmr|bla|amp)[A-Z0-9]"
+      product_pattern: "(efflux|multidrug|beta-lactamase|resistance)"
+    - label: Alginate and biofilm
+      color: "#7f7f7f"
+      name_pattern: "^(alg|psl|pel|wsp|bif|sad)[A-Z0-9]"
+      product_pattern: "(alginate|biofilm|exopolysaccharide)"
+
+regulators:
+  name: DNA binding (ChIP-seq)
+  file: data/regulators/targets.tsv
+  predicted_sites: data/regulators/sites.tsv
+  sites_label: Measured binding sites (ChIP-seq)
+  url: https://doi.org/10.7554/eLife.103346
+  effect_label: ""
+  source: "Huang et al. 2026, eLife (PMID 41989285), CC BY. 170 transcription factors and 34,511 regulator-target pairs, from MACS2 peak calls deposited in GEO as GSE241603 and GSE271817. This is the largest measured binding compendium in this repository: E. coli ships 49 regulators and B. subtilis none. The peaks were called directly against NC_002516.2, the assembly this browser uses, so unlike the start-site and 3'-end tracks nothing here is transferred between strains. A peak is attributed to a gene when its summit falls within 300 bp upstream of the start codon, or back to the previous gene if that is nearer, plus 50 bp into the gene, which is the same window the other two organisms use."
+  sites_note: "Each mark is a measured ChIP-seq peak summit, not a motif prediction, so no confirmation rate applies and every site is shown. The two GEO series overlap in 121 factors; where a factor appears in both, its peaks are pooled and deduplicated by summit. 75,909 of the 117,553 peaks fall outside every promoter window and are not shown: most binding in a dense genome is intragenic or intergenic rather than promoter-proximal, and a peak that is not in a promoter cannot be attributed to a gene this way."
+  caveat: "Binding only, and no motif logos. The tuberculosis track pairs each ChIP experiment with matched overexpression, so it can report what happened to a bound gene; no companion experiment exists here, so the effect columns are empty and a row means this factor binds this promoter, not that it changes that gene's transcription. The measured correlation beside each row comes from the expression compendium independently, so agreement is corroboration and disagreement is worth a look. Logos are absent because the paper publishes pairwise PWM similarity scores but not the matrices, and re-deriving them would need the MEME suite, which this project does not depend on."

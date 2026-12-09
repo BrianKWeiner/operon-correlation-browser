@@ -313,7 +313,7 @@ redistribution, so the public bundle holds everything the local build does.
 | Related genomes | *Shigella flexneri* 2a 301, *Salmonella* Typhimurium LT2, *Klebsiella pneumoniae* MGH 78578, *Yersinia pestis* CO92, *Pseudomonas aeruginosa* PAO1, *Vibrio cholerae* N16961, *Burkholderia pseudomallei* K96243. Ordered by orthologs retained (68.7% down to 35.3%), not by taxonomic distance, because the two disagree: a reduced genome caps how many one-to-one orthologs can exist, so Pseudomonas outranks the closer Vibrio |
 | Expression | 2,476 samples from 85 public GEO RNA-seq series, harvested by `ocb.geo`. Counts as log2(CPM+1), TPM/FPKM as log2(x+1), each gene z-scored within its series. **Operon-pair AUC 0.884**, measured with `ocb.check_null` (median *r* 0.615 for operon-like pairs against 0.213 for opposite-strand neighbours and 0.089 for random pairs) |
 | Operons | Operon DataBase v4 ([PMID 21051344](https://pubmed.ncbi.nlm.nih.gov/21051344/)), 2,843 literature-curated operons, CC BY 4.0. RegulonDB is deliberately absent: its EULA forbids serving the data, deriving from it or disclosing it. EcoCyc permits redistribution and is the natural addition, but its flat files come through a request form |
-| Start sites and 3' ends | Cappable-seq, Ettwiller et al. 2016 ([PMID 27008205](https://pubmed.ncbi.nlm.nih.gov/27008205/)), 16,359 TSS, CC BY 4.0 with a CC0 waiver over the data, lifted from U00096.2 to NC_000913.3 by flanking sequence; Adams et al. 2021 ([PMID 33460557](https://pubmed.ncbi.nlm.nih.gov/33460557/)), 4,188 3' ends in three conditions plus Rho-dependent regions, CC0 and already on NC_000913.3 |
+| Start sites and 3' ends | Cappable-seq, Ettwiller et al. 2016 ([PMID 26951544](https://pubmed.ncbi.nlm.nih.gov/26951544/)), 16,359 TSS, CC BY 4.0 with a CC0 waiver over the data, lifted from U00096.2 to NC_000913.3 by flanking sequence; Adams et al. 2021 ([PMID 33460557](https://pubmed.ncbi.nlm.nih.gov/33460557/)), 4,188 3' ends in three conditions plus Rho-dependent regions, CC0 and already on NC_000913.3 |
 | Regulator binding | proChIPdb ([PMID 34791440](https://pubmed.ncbi.nlm.nih.gov/34791440/)), MIT licence, pinned to a commit: 49 regulators, 26,668 regulator-target pairs and MEME-ChIP motifs, all on NC_000913.3. Binding only, with no matched overexpression as the tuberculosis set has, so a row means a regulator binds a promoter, not that it changes that gene. Lally et al. 2025, the larger 139-regulator compendium, is CC BY-NC-**ND** and so is cited rather than bundled |
 | Domains | Pfam and COG as for tuberculosis |
 
@@ -327,6 +327,63 @@ The harvest also drops samples whose organism is not the reference. That is not 
 GEO's `[Organism]` filter matches at the series level, and GSE206047 alone holds 1,120
 *E. coli* and 224 *B. subtilis* samples, so without a per-sample check 189 *B. subtilis*
 samples would sit in this compendium with counts against *E. coli* genes.
+
+## The *B. subtilis* 168 example
+
+The thinnest compendium of the three, and the one that most clearly shows sample count is
+not what matters.
+
+| | |
+|---|---|
+| Reference | *B. subtilis* 168, [NC_000964.3](https://www.ncbi.nlm.nih.gov/nuccore/NC_000964.3). Note the tags: the classic `BSU00010` survives only as `old_locus_tag`, RefSeq having renamed it `BSU_00010`, so `id_qualifiers` order decides whether every downstream join works |
+| Related genomes | *B. licheniformis*, *B. anthracis*, *Listeria monocytogenes*, *S. aureus*, *Enterococcus faecalis*, *Clostridioides difficile*, *Streptococcus pneumoniae*. Ordered by orthologs retained (67.2% to 20.1%), which again disagrees with taxonomy: *C. difficile* is the deepest split in the set yet outranks the closer *S. pneumoniae*, because at 2,211 genes the latter is too small to supply more one-to-one orthologs |
+| Expression | 548 samples from 22 GEO RNA-seq series. **Operon-pair AUC 0.909**, measured, which is *higher* than the E. coli compendium reaches with four times the samples (median *r* 0.803 against 0.322 for opposite-strand neighbours, 0.149 random) |
+| Operons | Operon DataBase v4, 658 curated operons, CC BY 4.0, plus BSGatlas transcripts for local builds only |
+| 3' ends | Mandell et al. 2021 ([PMID 33835023](https://pubmed.ncbi.nlm.nih.gov/33835023/)), **CC0**: 23,456 ends in wild type and in NusA-depleted, nusG-deleted and double backgrounds, plus 4,200 intrinsic terminators |
+| Regulation | Arrieta-Ortiz et al. 2015 ([PMID 26577401](https://pubmed.ncbi.nlm.nih.gov/26577401/)), CC BY 4.0: 3,040 curated interactions over 153 regulators, each signed. Unlike the E. coli track this carries direction; unlike it, it carries no coordinates |
+| Domains | Pfam and COG as for the others |
+
+Two tracks are absent for licensing reasons, and the browser says so rather than leaving an
+empty toggle. **Start sites**: BSGatlas has 3,390, but only 7 come from sources cleared for
+reuse, 2,684 deriving from Nicolas et al. 2012 alone. **Binding sites**: no redistributable
+genome-wide map exists. DBTBS holds 1,475 relations with motif positions but carries its
+authors' copyright and offers no bulk download, and GEO has only four sequence-specific
+transcription-factor ChIP-seq series for this organism, the rest profiling condensin and
+replication proteins.
+
+The same two caveats as E. coli apply and are shown in the interface: one series
+(GSE206047) is 36% of the samples, and 48% of samples had their table column matched by
+order rather than by name.
+
+## The *P. aeruginosa* PAO1 example
+
+The newest of the four, and the one with the richest regulatory layer. No release bundle
+yet: build it locally with `python examples/pseudomonas/fetch_data.py` followed by
+`ocb build examples/pseudomonas/config.yaml`.
+
+| | |
+|---|---|
+| Reference | *P. aeruginosa* PAO1, [NC_002516.2](https://www.ncbi.nlm.nih.gov/nuccore/NC_002516.2), 5,602 genes |
+| Related genomes | *P. putida* KT2440, *P. syringae* DC3000, *Burkholderia cenocepacia* J2315, *Stenotrophomonas maltophilia* K279a, *E. coli* K-12, *Acinetobacter baumannii* AYE, *B. subtilis* 168. Ordered by orthologs retained (59.1% down to 19.5%), a wider span than either of the other two sets and one that reaches across a phylum. No second *P. aeruginosa* strain is included on purpose: at 99% identity PA14 has the same gene order whether or not anything is conserving it, so it cannot answer the question the comparison rows exist to ask. Taxonomy and retention disagree sharply here, Burkholderia being the most distant Proteobacterium in the set yet retaining more than the same-order *Acinetobacter*, because its 7,353 genes leave more room for one-to-one orthologs |
+| Expression | 595 samples from 60 public GEO RNA-seq series. **Operon-pair AUC 0.925**, measured, the highest of the four organisms on a quarter of E. coli's samples |
+| Operons | Operon DataBase v4, CC BY 4.0: 31 literature-curated operons and 491 conserved-operon calls. Read the conserved set with care. These are predictions from conserved gene order, which is exactly what the comparison rows beneath the figure already display, so agreement between the two is the same evidence shown twice rather than corroboration. ODB4 also emits one call per genome a unit is conserved in, so the 992 multi-gene rows collapse to 491 distinct member sets; the support count is kept in each unit's ID |
+| Start sites | Wurtzel et al. 2012 ([PMID 23028334](https://pubmed.ncbi.nlm.nih.gov/23028334/)), CC BY: 1,872 start sites |
+| 3' ends | Konikkat et al. 2021 ([PMID 34252072](https://pubmed.ncbi.nlm.nih.gov/34252072/)), CC BY: 7,111 ends, of which 4,977 fall inside a transcription unit. ARNold's computational terminator scans from the same paper are deliberately excluded |
+| Regulator binding | Huang et al. 2026 ([PMID 41989285](https://pubmed.ncbi.nlm.nih.gov/41989285/)), CC BY 4.0, from GEO GSE241603 and GSE271817: **170 regulators and 34,511 regulator-target pairs**, the largest binding track in this repository. Called directly against NC_002516.2, so no coordinate transfer is involved. PseudoCAP (terms undeclared) and PRODORIC (CC BY-NC) are therefore not needed |
+| Domains | Pfam and COG as for the others |
+
+Both transcript-structure papers measured **PA14**, whose chromosome is 273 kb longer than
+PAO1's and differently arranged, so their coordinates cannot be lifted by position.
+`pa14_map.py` derives the tag map from Wurtzel's own Table S7, which lists each unit's PA14
+genes beside their PAO1 homologs in matching order: 3,505 rows, no length mismatches, 5,304
+tag pairs. Features then travel as a gene anchor plus an offset, a start site as its 5' UTR
+length and a 3' end as its offset from a stop codon, and anything more than 500 bp from its
+anchor is dropped rather than guessed. These remain PA14 measurements drawn on PAO1, and
+where the strains differ the mark is wrong.
+
+Two caveats on the expression layer, shown in the interface: GEO yield was the lowest of
+the four at 60 usable series from 320 (Pseudomonas deposits skew toward raw data), and 41
+of those 60 had their table columns matched by order rather than by name.
 
 ## How it works
 

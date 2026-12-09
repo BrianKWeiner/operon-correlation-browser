@@ -114,37 +114,14 @@ expression:
     name: GEO RNA-seq compendium
     short_name: RNA-seq
     matrix: data/expression_rnaseq.tsv.gz
-    samples: data/expression_rnaseq_categories.tsv
+    samples: data/expression_rnaseq_samples.tsv
+    categories: data/expression_rnaseq_categories.tsv
     center_by: gse
     scale: zscore
     min_group_size: 3
     min_shared_samples: 10
     categories: data/expression_rnaseq_categories.tsv
-    flagged_series: data/expression_rnaseq_flags.tsv
-    source: "Public B. subtilis RNA-seq series from NCBI GEO: counts as log2(CPM+1), TPM/FPKM as log2(x+1), z-scored per gene within each series (operon-pair AUC: TO BE MEASURED)"
-  - key: microarray
-    name: GEO microarray compendium
-    short_name: Microarray
-    matrix: data/expression_microarray.tsv.gz
-    samples: data/expression_microarray_samples.tsv
-    center_by: gse
-    scale: zscore
-    min_group_size: 3
-    min_shared_samples: 10
-    categories: data/expression_microarray_categories.tsv
-    source: "Public B. subtilis microarray series from NCBI GEO, values as deposited, z-scored per gene within each series"
-  - key: combined
-    name: GEO microarray + RNA-seq
-    short_name: Combined
-    matrix: data/expression_combined.tsv.gz
-    samples: data/expression_combined_categories.tsv
-    center_by: gse
-    scale: zscore
-    min_group_size: 3
-    min_shared_samples: 10
-    categories: data/expression_combined_categories.tsv
-    flagged_series: data/expression_rnaseq_flags.tsv
-    source: "Microarray and RNA-seq compendia side by side; each series z-scored separately, so platforms combine (operon-pair AUC: TO BE MEASURED)"
+    source: "22 public B. subtilis RNA-seq series from NCBI GEO, 548 samples: counts as log2(CPM+1), TPM/FPKM as log2(x+1), z-scored per gene within each series. Measured operon-pair AUC 0.909 (median r 0.803 against 0.322 for opposite-strand neighbours; random pairs 0.149), which is higher than the E. coli compendium reaches with four times the samples, so sample count is not what decides whether a compendium can see operons. Caveats: one series, GSE206047, is 36% of the samples, and 48% of samples had their table column matched by order rather than by name, flagged per sample."
 
 # Published operon / transcription-unit maps, converted by fetch_operons.py.
 # Listed curated-first. Licences were read, not assumed; see that script's
@@ -163,7 +140,7 @@ operon_sets:
     letter: B
     color: "#1f6fb4"
     redistribute: false   # mixed upstream terms; see below
-    pmid: 33404405
+    pmid: 33539279
     name: BSGatlas transcripts
     file: data/operons/bsgatlas.tsv
     source: "BSGatlas v1.1 (Geissler et al. 2021, Microb Genom 7:000524), 4,351 transcripts on NC_000964.3. Transcripts rather than operon features, because only transcripts carry both their member genes and their provenance. Derived data, not for redistribution: of 4,517 transcripts only 999 come solely from sources cleared for reuse, while 1,801 name DBTBS (author copyright) and 3,326 name SubtiWiki (no first-party licence statement exists; a permission request is outstanding). A gene may appear in several transcripts of one operon, which is the suboperon structure, not a duplicate call."
@@ -173,10 +150,22 @@ annotation:
   cog: true
   alphafold: true
 
-# Transcription start sites and 3' ends (fetch_sites.py). PENDING: candidates are
-# the ~2935 promoters mapped by Nicolas 2012 and any Term-seq 3' end set
-# (Dar et al. 2016 covered B. subtilis). Only CC BY sets go in.
-site_sets: []
+# Transcription start sites and 3' ends, converted by fetch_sites.py.
+site_sets:
+  - key: mandell
+    name: Mandell 2021 Term-seq
+    file: data/sites/mandell.tsv
+    pmid: 33835023
+    genome_version: NC_000964.3
+    source: "Mandell et al. 2021, eLife 10:e61880 (CC0): 23,456 transcript 3' ends, in wild type and in NusA-depleted, nusG-deleted and double backgrounds, plus 4,200 intrinsic terminators called from them. Already on NC_000964.3. The class is normalised from the paper's per-gene 'Relative Position' notation, which writes 2,953 distinct labels for three kinds of position."
+  - key: bsgatlas
+    name: BSGatlas start sites and terminators
+    file: data/sites/bsgatlas.tsv
+    redistribute: false   # see below
+    pmid: 33539279
+    genome_version: NC_000964.3
+    source: "BSGatlas v1.1 (Geissler et al. 2021, Microb Genom 7:000524): 3,390 start sites with their sigma factor and 2,566 terminators. Derived data, not for redistribution: only 7 of the 3,390 start sites come from sources cleared for reuse, 2,684 derive from Nicolas et al. 2012 alone (AAAS copyright) and most of the rest name DBTBS, which carries its authors' copyright and no licence. Unlike the operon track there is nothing worth filtering to, so the set is withheld whole from public builds. Origin-spanning features are wrapped to the 4,215,606 bp chromosome here; the source lets them run past the end."
+
 
 # Landmarks on the genome dial: runs of neighbouring genes in the same broad
 # class. Patterns match the gene name first, then the product. Sporulation and
@@ -221,7 +210,12 @@ gene_classes:
       name_pattern: "^(tag|tua|dlt|mur|pbp|pon|lyt)[A-Z0-9]"
       product_pattern: "(teichoic acid|peptidoglycan|penicillin-binding)"
 
-# PENDING: ChIP-seq binding. No published multi-regulator ChIP-seq compendium
-# comparable to Minch 2015 is confirmed for B. subtilis yet; SubtiWiki's curated
-# regulon set may be the practical substitute, which is curation rather than one
-# experiment and must be labelled as such if used.
+regulators:
+  name: Curated regulation (literature)
+  file: data/regulators/targets.tsv
+  url: https://pubmed.ncbi.nlm.nih.gov/26577401/
+  source: "Gold Standard (prior network) of Arrieta-Ortiz et al. 2015, Mol Syst Biol 11:839, CC BY 4.0. 3,040 previously known regulator-target interactions over 153 regulators, 1,746 activating and 1,294 repressing."
+  effect_label: "as curated in the literature"
+  sites_label: Regulator binding sites
+  no_sites_note: "No binding-site track: this organism has no redistributable genome-wide map of where its regulators bind. The curated interactions above say which genes a regulator controls, but not the position of the site, so there is nothing to draw on the figure. The positional data does exist, in <a href=\"https://dbtbs.hgc.jp/\" target=\"_blank\" rel=\"noopener\">DBTBS</a> (1,475 regulatory relations with motif positions), but it carries its authors' copyright, offers no bulk download and has not been updated since 2007, so it cannot be included here. GEO holds only four sequence-specific transcription-factor ChIP-seq series for B. subtilis; the rest profile condensin and replication proteins. For comparison the E. coli browser draws 26,668 measured sites from proChIPdb, which is MIT licensed."
+  caveat: "Curated regulation, not measured binding, and the difference matters in both directions. There are no peak coordinates, so no site can be drawn on the figure and no distance to a start codon is given: no genome-wide binding compendium exists for this organism, since GEO holds only four sequence-specific transcription-factor ChIP-seq series. What this track does carry, and the E. coli one does not, is the direction of each interaction. The same paper's 2,258 inferred interactions are deliberately excluded: they were inferred from expression data, so showing them beside an expression-correlation triangle would let a correlation appear to corroborate an interaction it helped infer. These curated interactions come from independent experiments, so agreement with a correlation is real corroboration. Curation is also uneven: a regulator with no listed targets has not been shown to lack them."

@@ -859,6 +859,7 @@ def _read_regulators(
         "sites": sites,
         "sites_note": str(r.get("sites_note", "")),
         "sites_label": out_label,
+        "no_sites_note": str(r.get("no_sites_note", "")),
     }
 
 
